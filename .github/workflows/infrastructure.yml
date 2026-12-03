@@ -1,0 +1,87 @@
+name: infrastructure
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - "scripts/verification/run-terraform-tests.sh"
+      - ".github/workflows/infrastructure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+
+jobs:
+  validate:
+    name: terraform fmt, validate, native tests (no AWS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      - run: bash scripts/verification/run-terraform-tests.sh
+
+  plan:
+    # Plan needs a real, read-only AWS role. It is skipped until the repository
+    # variables below exist; validate/tests above still run for every PR.
+    # Required repository variables (values only in GitHub, never here):
+    #   AWS_PLAN_ROLE_ARN  output plan_role_arn of bootstrap/<env>
+    #   AWS_REGION         approved region, e.g. us-east-1
+    #   TF_STATE_BUCKET    output state_bucket of bootstrap/<env>
+    #   TF_LOCK_TABLE      output lock_table of bootstrap/<env>
+    name: plan staging (read-only, no apply)
+    needs: validate
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.AWS_PLAN_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging-plan
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC; no long-lived AWS keys are stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-plan-${{ github.run_id }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - name: init (remote state, read-only role)
+        working-directory: infra/terraform/envs/staging
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=staging/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+      # -lock=false because the plan role may read the lock table but must not
+      # take write locks; the plan never mutates infrastructure.
+      - name: plan (never apply)
+        working-directory: infra/terraform/envs/staging
+        run: terraform plan -input=false -lock=false -no-color -out=/tmp/staging.tfplan
+      - name: keep the plan for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-staging-${{ github.run_id }}
+          path: /tmp/staging.tfplan
+          retention-days: 5
+          if-no-files-found: error

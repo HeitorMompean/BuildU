@@ -13,8 +13,17 @@
     "test": "turbo test",
     "typecheck": "turbo typecheck",
     "check-generated": "tsx scripts/verification/check-generated.ts",
+    "check-terraform": "tsx scripts/verification/check-terraform.ts",
+    "check-audit": "tsx scripts/verification/check-audit.ts",
     "check-boundaries": "tsx scripts/verification/check-boundaries.ts",
     "check-secrets": "tsx scripts/verification/check-secrets.ts"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "^7.1.0",
+      "postcss": "^8.5.18",
+      "sharp": "^0.35.5"
+    }
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.39.0",

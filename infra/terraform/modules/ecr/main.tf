@@ -5,6 +5,7 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0033 R02: AWS-managed encryption default; per-repo CMK adds key/API cost, needs approval.
 resource "aws_ecr_repository" "api" {
   name                 = "${var.project}-${var.environment}-api"
   image_tag_mutability = "IMMUTABLE"
@@ -17,6 +18,7 @@ resource "aws_ecr_repository" "api" {
   tags = local.tags
 }
 
+#tfsec:ignore:AVD-AWS-0033 R02: AWS-managed encryption default; per-repo CMK adds key/API cost, needs approval.
 resource "aws_ecr_repository" "admin" {
   name                 = "${var.project}-${var.environment}-admin"
   image_tag_mutability = "IMMUTABLE"
@@ -29,6 +31,7 @@ resource "aws_ecr_repository" "admin" {
   tags = local.tags
 }
 
+#tfsec:ignore:AVD-AWS-0033 R02: AWS-managed encryption default; per-repo CMK adds key/API cost, needs approval.
 resource "aws_ecr_repository" "worker" {
   name                 = "${var.project}-${var.environment}-worker"
   image_tag_mutability = "IMMUTABLE"

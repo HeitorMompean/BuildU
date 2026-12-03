@@ -5,6 +5,7 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0095 R02: SSE-SNS default; a CMK needs key-policy review at apply time.
 resource "aws_sns_topic" "alerts" {
   name         = "${var.project}-${var.environment}-alerts"
   display_name = "${var.project} ${var.environment} alerts"

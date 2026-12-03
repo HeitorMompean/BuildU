@@ -5,6 +5,7 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0178 R02: VPC flow logs deferred; needs a delivery target plus cost approval (unresolved input, see costs.md).
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -27,19 +28,21 @@ resource "aws_subnet" "public" {
 }
 
 resource "aws_subnet" "app" {
-  count             = 2
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = var.app_subnet_cidrs[count.index]
-  availability_zone = var.availability_zones[count.index]
-  tags              = merge(local.tags, { Name = "${var.project}-${var.environment}-app-${count.index}", Tier = "app" })
+  count                   = 2
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.app_subnet_cidrs[count.index]
+  availability_zone       = var.availability_zones[count.index]
+  map_public_ip_on_launch = false
+  tags                    = merge(local.tags, { Name = "${var.project}-${var.environment}-app-${count.index}", Tier = "app" })
 }
 
 resource "aws_subnet" "data" {
-  count             = 2
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = var.data_subnet_cidrs[count.index]
-  availability_zone = var.availability_zones[count.index]
-  tags              = merge(local.tags, { Name = "${var.project}-${var.environment}-data-${count.index}", Tier = "data" })
+  count                   = 2
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.data_subnet_cidrs[count.index]
+  availability_zone       = var.availability_zones[count.index]
+  map_public_ip_on_launch = false
+  tags                    = merge(local.tags, { Name = "${var.project}-${var.environment}-data-${count.index}", Tier = "data" })
 }
 
 resource "aws_eip" "nat" {

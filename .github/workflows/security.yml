@@ -1,0 +1,72 @@
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly re-scan so new advisories are caught without a push.
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  dependency-audit:
+    name: dependency audit (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fails on any NEW high/critical production advisory. Accepted risks are
+      # explicit, reasoned, dated entries in audit-allowlist.json; an expired
+      # review date fails the gate. Dev-only tooling is excluded via --prod.
+      - run: pnpm check-audit
+
+  secret-scan:
+    name: secret scan (gitleaks 8.27.2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so committed-then-removed secrets are found
+      - name: gitleaks (pinned)
+        run: |
+          set -euo pipefail
+          version=8.27.2
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --redact --no-banner --exit-code 1
+
+  iac-scan:
+    name: IaC scan (tfsec 1.28.14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: tfsec (pinned)
+        run: |
+          set -euo pipefail
+          version=1.28.14
+          curl -fsSL -o /tmp/tfsec \
+            "https://github.com/aquasecurity/tfsec/releases/download/v${version}/tfsec-linux-amd64"
+          chmod +x /tmp/tfsec
+          /tmp/tfsec ./infra/terraform --soft-fail=false --no-colour
+# Container scanning is intentionally absent until the release workflow builds
+# images (R10-M); this repository does not build or publish images yet.

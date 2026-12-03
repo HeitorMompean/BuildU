@@ -5,6 +5,7 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0089 R02: access logging deferred; needs a delivery bucket plus the CloudTrail data-events decision.
 resource "aws_s3_bucket" "releases" {
   bucket = "${var.project}-${var.environment}-releases"
   tags   = local.tags

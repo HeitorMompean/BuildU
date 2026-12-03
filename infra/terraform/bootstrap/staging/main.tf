@@ -5,6 +5,7 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0089 R02: access logging deferred; needs a delivery bucket.
 resource "aws_s3_bucket" "state" {
   bucket = var.state_bucket_name
   tags   = local.tags
@@ -17,6 +18,7 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0132 R02: AES256 default; a bootstrap CMK is a new key plus cost, needs approval.
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
   rule {
@@ -35,6 +37,7 @@ resource "aws_s3_bucket_public_access_block" "state" {
   restrict_public_buckets = true
 }
 
+#tfsec:ignore:AVD-AWS-0025 R02: AWS-owned SSE on a PAY_PER_REQUEST lock table; CMK is extra cost.
 resource "aws_dynamodb_table" "lock" {
   name         = "${var.project}-${var.environment}-tf-lock"
   billing_mode = "PAY_PER_REQUEST"

@@ -5,12 +5,14 @@ locals {
   }
 }
 
+#tfsec:ignore:AVD-AWS-0053 R02: public ALB is required by spec section 3 (TLS redirect at edge, all targets private).
 resource "aws_lb" "main" {
-  name               = "${var.project}-${var.environment}"
-  load_balancer_type = "application"
-  subnets            = var.public_subnet_ids
-  security_groups    = [var.alb_security_group_id]
-  tags               = local.tags
+  name                       = "${var.project}-${var.environment}"
+  load_balancer_type         = "application"
+  subnets                    = var.public_subnet_ids
+  security_groups            = [var.alb_security_group_id]
+  drop_invalid_header_fields = true
+  tags                       = local.tags
 }
 
 resource "aws_lb_target_group" "api" {

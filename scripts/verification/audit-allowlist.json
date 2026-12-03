@@ -1,0 +1,138 @@
+{
+  "reviewBy": "2027-03-31",
+  "note": "Accepted production dependency risks. Every entry must state why it is not exploitable now and what removes it. Expired reviewBy fails check-audit. Do not add an entry without a reviewer-visible reason.",
+  "allow": [
+    {
+      "id": 1239765,
+      "module": "image-size",
+      "severity": "high",
+      "reason": "Transitive Metro bundler dependency (expo > metro > image-size 1.2.1). Build-time only, never in the shipped app or API. The fix requires image-size 2.x, which Metro does not accept yet."
+    },
+    {
+      "id": 1239766,
+      "module": "image-size",
+      "severity": "high",
+      "reason": "Transitive Metro bundler dependency (expo > metro > image-size 1.2.1). Build-time only, never in the shipped app or API. The fix requires image-size 2.x, which Metro does not accept yet."
+    },
+    {
+      "id": 1251052,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251100,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251101,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251102,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251103,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251104,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251105,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251106,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251107,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251110,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251111,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251112,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251114,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251115,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251116,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251117,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251118,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251319,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1251320,
+      "module": "tar",
+      "severity": "high",
+      "reason": "Transitive build-time dependency of the Expo CLI (@expo/cli > tar 7.5.23). Not shipped in the mobile bundle or any server runtime. The fix requires tar 8, which the Expo toolchain does not accept yet; revisit when Expo upgrades."
+    },
+    {
+      "id": 1243066,
+      "module": "zod",
+      "severity": "high",
+      "reason": "apps/admin runtime validates with zod 3.25.76; the advisory is memory exhaustion from oversized constrained collections. Admin bodies are bounded at the edge/BFF and no endpoint accepts unbounded arrays today. Fix requires the zod 4 major (tracked for the admin hardening round)."
+    }
+  ]
+}
