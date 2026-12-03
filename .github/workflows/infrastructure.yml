@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.9.8
+          terraform_version: 1.13.2
           terraform_wrapper: false
       - name: prepare plugin cache
         run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
@@ -63,7 +63,7 @@ jobs:
           role-session-name: gha-plan-${{ github.run_id }}
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.9.8
+          terraform_version: 1.13.2
           terraform_wrapper: false
       - name: init (remote state, read-only role)
         working-directory: infra/terraform/envs/staging
