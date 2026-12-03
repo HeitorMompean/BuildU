@@ -67,3 +67,54 @@ jobs:
       # every module and environment/bootstrap root. No AWS credentials needed.
       - name: run terraform checks
         run: bash scripts/verification/run-terraform-tests.sh
+
+  database:
+    name: postgresql/postgis migrations and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A disposable PostGIS instance per run: the migration suites create and drop
+    # their own databases and roles, so they must never see a shared server.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Loopback only; credentials are ephemeral CI values, not secrets.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: pnpm
+      - name: install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: verify PostGIS is available
+        run: psql "$TEST_DATABASE_URL" -c "select postgis_version()"
+      # With TEST_DATABASE_URL set, the R03-M database suites run for real
+      # instead of skipping: migrations, constraints, geo distance, privileges.
+      - name: database tests
+        run: pnpm --filter @hs/backend test
+      # The database tooling only exists on branches that carry R03-M. Before
+      # that, this job still proves the PostGIS service is reachable.
+      - name: migration manifest and generated-type drift
+        run: |
+          if [ -f scripts/db/check-migrations.ts ]; then
+            npx tsx scripts/db/check-migrations.ts
+            npx tsx scripts/db/codegen.ts --check
+          else
+            echo "scripts/db absent on this branch; skipping database tooling checks"
+          fi
