@@ -17,7 +17,7 @@ concurrency:
 
 env:
   TF_IN_AUTOMATION: "1"
-  TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+  TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
 
 jobs:
   validate:
@@ -30,7 +30,8 @@ jobs:
         with:
           terraform_version: 1.9.8
           terraform_wrapper: false
-      - run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      - name: prepare plugin cache
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
       - run: bash scripts/verification/run-terraform-tests.sh
 
   plan:

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CI: true
+  CI: "true"
   TURBO_TELEMETRY_DISABLED: "1"
 
 jobs:
@@ -54,7 +54,7 @@ jobs:
     env:
       TF_IN_AUTOMATION: "1"
       # One provider download shared by every module/root in the runner.
-      TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+      TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
