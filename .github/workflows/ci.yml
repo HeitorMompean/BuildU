@@ -1,0 +1,129 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: the build and Terraform checks need no write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  build:
+    name: install, lint, typecheck, test, build, checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          # The pnpm store cache is keyed by pnpm-lock.yaml. A changed or stale
+          # lockfile still fails the next step, so the cache never hides it.
+          cache: pnpm
+      - name: install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # These three are real checks, not placeholders: they fail on drift,
+      # forbidden imports, or committed secret values.
+      - run: pnpm check-generated
+      - run: pnpm check-boundaries
+      - run: pnpm check-secrets
+      # Static Terraform guardrails (private data plane, queue redrive, tags,
+      # deletion protection, environment separation, placeholder inventory).
+      - run: pnpm check-terraform
+
+  terraform:
+    name: terraform fmt, validate, native tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TF_IN_AUTOMATION: "1"
+      # One provider download shared by every module/root in the runner.
+      TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.2
+          terraform_wrapper: false
+      - name: prepare plugin cache
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      # fmt -check, init -backend=false, validate, and mock-provider tests for
+      # every module and environment/bootstrap root. No AWS credentials needed.
+      - name: run terraform checks
+        run: bash scripts/verification/run-terraform-tests.sh
+
+  database:
+    name: postgresql/postgis migrations and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A disposable PostGIS instance per run: the migration suites create and drop
+    # their own databases and roles, so they must never see a shared server.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Loopback only; credentials are ephemeral CI values, not secrets.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: pnpm
+      - name: install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: verify PostGIS is available
+        run: psql "$TEST_DATABASE_URL" -c "select postgis_version()"
+      # Type generation introspects a migrated schema, so migrate the
+      # disposable database first; comparing against an empty one always drifts.
+      - name: apply migrations to the disposable database
+        run: |
+          if [ -f scripts/db/migrate.ts ]; then
+            npx tsx scripts/db/migrate.ts
+          else
+            echo "scripts/db absent on this branch; skipping migration step"
+          fi
+      # With TEST_DATABASE_URL set, the R03-M database suites run for real
+      # instead of skipping: migrations, constraints, geo distance, privileges.
+      - name: database tests
+        run: pnpm --filter @hs/backend test
+      # The database tooling only exists on branches that carry R03-M. Before
+      # that, this job still proves the PostGIS service is reachable.
+      - name: migration manifest and generated-type drift
+        run: |
+          if [ -f scripts/db/check-migrations.ts ]; then
+            npx tsx scripts/db/check-migrations.ts
+            npx tsx scripts/db/codegen.ts --check
+          else
+            echo "scripts/db absent on this branch; skipping database tooling checks"
+          fi

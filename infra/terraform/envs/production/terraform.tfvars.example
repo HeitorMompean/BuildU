@@ -1,0 +1,23 @@
+# Copy to terraform.tfvars and fill human-supplied values. Never commit real values.
+# project      = "hs"
+# environment  = "production"
+# region       = "us-east-1"
+# availability_zones = ["us-east-1a", "us-east-1b"]
+# domain       = "example.com"
+# hosted_zone_id  = "Z00000000000000000000"
+# certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/..."
+# db_instance_class = "db.t4g.small"
+# alert_emails = ["alerts@example.com"]
+# ses_from_address = "no-reply@example.com"
+# mobile_callback_urls = ["hs://callback"]
+# mobile_logout_urls   = ["hs://logout"]
+# admin_callback_urls  = ["https://admin.example.com/api/auth/cognito/callback"]
+# admin_logout_urls    = ["https://admin.example.com/"]
+# api_image    = "<account>.dkr.ecr.us-east-1.amazonaws.com/hs-api@sha256:<digest>"
+# admin_image  = "<account>.dkr.ecr.us-east-1.amazonaws.com/hs-admin@sha256:<digest>"
+# worker_image = "<account>.dkr.ecr.us-east-1.amazonaws.com/hs-worker@sha256:<digest>"
+# apple_team_id   = "<Apple Team ID>"
+# ios_bundle_id   = "com.example.hs"
+# android_package = "com.example.hs"
+# expo_project_id = "<EAS project UUID>"
+# maps_provider   = "<maps/geocoding provider and key reference>"

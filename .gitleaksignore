@@ -1,0 +1,4 @@
+# Synthetic fixture, not a credential: the mobile Sentry scrubber test builds a
+# JWT-shaped string to prove redaction. gitleaks scans every ref, so pin this
+# exact historical finding rather than weakening the scan.
+67f6976f8bcdb1ae303c7751e8876b96b20731a7:apps/mobile/tests/sentry.test.ts:jwt:10
