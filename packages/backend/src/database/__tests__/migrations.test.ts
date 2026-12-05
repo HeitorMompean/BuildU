@@ -15,12 +15,14 @@ afterAll(async () => {
   await temp?.close();
 });
 
-describe.skipIf(!databaseAvailable)('migrations 0001-0016', () => {
-  it('registers exactly 0001-0016 in order', () => {
+describe.skipIf(!databaseAvailable)('migrations 0001-0018', () => {
+  it('registers exactly 0001-0018 in order', () => {
     const names = Object.keys(migrations);
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(18);
     expect(names[0]).toBe('0001_extensions_and_common');
     expect(names[15]).toBe('0016_core_indexes_and_policies');
+    expect(names[16]).toBe('0017_outbox_and_scheduled_actions');
+    expect(names[17]).toBe('0018_inbox_and_idempotency');
   });
 
   it('creates every application table', async () => {
@@ -32,6 +34,7 @@ describe.skipIf(!databaseAvailable)('migrations 0001-0016', () => {
     const tables = result.rows.map((row) => row.table_name);
     const expected = [
       'audit_events', 'booking_status_history', 'bookings', 'consents',
+      'idempotency_keys', 'inbox_messages', 'outbox_events', 'scheduled_actions',
       'dispute_events', 'disputes', 'job_status_history', 'jobs',
       'matching_runs', 'media_assets', 'notification_deliveries',
       'notification_devices', 'notification_preferences', 'notifications',

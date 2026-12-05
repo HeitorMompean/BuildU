@@ -63,6 +63,14 @@
     {
       "file": "0016_core_indexes_and_policies.ts",
       "sha256": "f28b7a2b391c7f678b9d27d94dcc2151f8bd128eb843e7e3257d614a8103b155"
+    },
+    {
+      "file": "0017_outbox_and_scheduled_actions.ts",
+      "sha256": "18756cf16986c3a7a2d752932aca632453cf8a10d00870b1138d2f53504c2ac6"
+    },
+    {
+      "file": "0018_inbox_and_idempotency.ts",
+      "sha256": "b1b905d6fd7223939f2f215d2639e1eb988dbc8559e0f4fb96f55ba3853da171"
     }
   ]
 }
