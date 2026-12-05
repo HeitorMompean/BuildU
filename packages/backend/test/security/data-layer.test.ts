@@ -110,6 +110,11 @@ async function createQuote(
   workerId: string,
   totalMinor: string,
 ): Promise<string> {
+  // `quotes_submitted_after_creation` compares submitted_at with the
+  // microsecond-precision default now(); a JS Date is only millisecond
+  // precision, so the two can differ by microseconds. Pin both columns to the
+  // same instant instead of relying on the default.
+  const createdAt = new Date(Date.now() - 60_000);
   const quote = await db
     .insertInto('quotes')
     .values({
@@ -119,7 +124,8 @@ async function createQuote(
       currency: 'GBP',
       total_minor: totalMinor,
       expires_at: new Date(Date.now() + 30 * 60_000),
-      submitted_at: new Date(),
+      submitted_at: createdAt,
+      created_at: createdAt,
       version: 2,
     })
     .returning('id')
