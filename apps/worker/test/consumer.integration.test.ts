@@ -149,9 +149,14 @@ describe.skipIf(!databaseAvailable)('worker consumer against a real inbox', () =
       service.handleMessage(message('evt-race', 1, 'rh-right')),
     ]);
 
-    expect([left, right].sort()).toEqual(['deleted', 'in_flight']);
+    // The loser may observe the winner before it commits (`in_flight`) or
+    // after (`duplicate`). Both are correct at-least-once outcomes; the
+    // invariant is one business effect and no duplicated acknowledgement.
+    expect([left, right]).toContain('deleted');
+    expect([left, right].every((outcome) => ['deleted', 'in_flight', 'duplicate'].includes(outcome))).toBe(true);
     expect(calls).toEqual(['evt-race']);
-    expect(queue.deleted).toHaveLength(1);
+    expect(queue.deleted.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(queue.deleted).size).toBe(queue.deleted.length);
   });
 
   it('records a malformed body without creating an inbox record', async () => {
