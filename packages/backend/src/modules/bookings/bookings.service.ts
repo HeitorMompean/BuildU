@@ -215,6 +215,15 @@ export class BookingsService {
     await withTransaction(this.db, async (trx) => {
       const locked = await this.repo.lockById(trx, id);
       if (!locked) throw bookingNotFound();
+
+      // Deny a stranger before the state machine runs: a 409 about the
+      // booking's state would otherwise leak it to a non-participant.
+      const isCustomerOwner = actor.kind === 'customer' && actor.userId === locked.customerId;
+      const isAssignedWorker = actor.kind === 'worker' && actor.userId === locked.workerUserId;
+      if (!isCustomerOwner && !isAssignedWorker && !hasPermission(actor, 'jobs:manage')) {
+        throw new AppError('FORBIDDEN_ACTOR', 'not a participant of this booking', 403);
+      }
+
       const transition = transitionBooking(toDomainBooking(locked), command, {
         actor,
         at: unsafeInstant(at.toISOString()),
