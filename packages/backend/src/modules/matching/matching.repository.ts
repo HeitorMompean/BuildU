@@ -203,7 +203,9 @@ export class MatchingRepository {
         WHERE a.worker_id = p.id
         ORDER BY a.created_at DESC
         LIMIT 1
-      ) area ON ST_DWithin(area.center, j.location, ${radiusMeters})
+      -- Bounded by both the run radius and the worker's own service radius, so
+      -- a worker who only covers 2 km is never a candidate 11 km away.
+      ) area ON ST_DWithin(area.center, j.location, LEAST(${radiusMeters}, area.radius_meters))
       WHERE p.verification_status = 'verified'
         AND u.status = 'active'
       ORDER BY "distanceMeters" ASC, p.id ASC
