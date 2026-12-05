@@ -5,7 +5,6 @@ import {
   DESCRIPTION_MAX,
   MAX_LINE_ITEMS,
   buildQuoteBody,
-  createQuotesApi,
   formatMoney,
   priceLineItems,
   totalLabel,
@@ -48,7 +47,11 @@ export default function NewQuoteScreen(): React.JSX.Element {
   const submit = async () => {
     if (!jobId || !selected) return;
     if (!priced.ok) {
-      setFailure({ kind: 'validation', message: 'Check the highlighted line items.' });
+      setFailure({
+        kind: 'validation',
+        message: 'Check the highlighted line items.',
+        retryable: false,
+      });
       return;
     }
     setBusy(true);

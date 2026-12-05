@@ -5,7 +5,6 @@ import { Alert } from 'react-native';
 import {
   canDecide,
   coarseAreaLabel,
-  createMatchingApi,
   distanceLabel,
   isExpired,
   quoteDeadlineLabel,
@@ -44,7 +43,13 @@ export default function OpportunityDetailScreen(): React.JSX.Element {
       const found = page.items.find((item) => item.id === id) ?? null;
       setOpportunity(found);
       setVerified(profile.verificationStatus === 'verified');
-      if (!found) setFailure({ kind: 'not_found', message: 'This opportunity is no longer in your list.' });
+      if (!found) {
+        setFailure({
+          kind: 'not_found',
+          message: 'This opportunity is no longer in your list.',
+          retryable: false,
+        });
+      }
     } catch (error) {
       setFailure(classifyFailure(error));
     }

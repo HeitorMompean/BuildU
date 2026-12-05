@@ -68,7 +68,7 @@ export default function BookingDetailScreen(): React.JSX.Element {
     if (action === 'cancel') {
       const invalid = validateCancellationReason(reason);
       if (invalid) {
-        setFailure({ kind: 'validation', message: invalid });
+        setFailure({ kind: 'validation', message: invalid, retryable: false });
         return;
       }
     }
