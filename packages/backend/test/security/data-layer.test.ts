@@ -54,10 +54,16 @@ interface Fixtures {
   readonly quoteH2: string;
 }
 
-async function createUser(db: TempDatabase['db'], sub: string): Promise<string> {
+async function createUser(
+  db: TempDatabase['db'],
+  sub: string,
+  id: string,
+): Promise<string> {
+  // The adversarial principals are fixed ids in `IDS`; seeding them with a
+  // generated id would make every `customer(IDS.customerA)` call a stranger.
   const row = await db
     .insertInto('users')
-    .values({ cognito_sub: sub, email: `${sub}@example.test` })
+    .values({ id, cognito_sub: sub, email: `${sub}@example.test` })
     .returning('id')
     .executeTakeFirstOrThrow();
   return row.id;
@@ -187,11 +193,15 @@ beforeAll(async () => {
     .returning('id')
     .executeTakeFirstOrThrow();
 
-  const userA = await createUser(temp.db, 'sec-customer-a');
-  const userB = await createUser(temp.db, 'sec-customer-b');
-  const workerAUser = await createUser(temp.db, 'sec-worker-a');
-  const workerBUser = await createUser(temp.db, 'sec-worker-b');
-  const unverifiedUser = await createUser(temp.db, 'sec-worker-unverified');
+  const userA = await createUser(temp.db, 'sec-customer-a', IDS.customerA);
+  const userB = await createUser(temp.db, 'sec-customer-b', IDS.customerB);
+  const workerAUser = await createUser(temp.db, 'sec-worker-a', IDS.workerAUser);
+  const workerBUser = await createUser(temp.db, 'sec-worker-b', IDS.workerBUser);
+  const unverifiedUser = await createUser(
+    temp.db,
+    'sec-worker-unverified',
+    IDS.unverifiedWorkerUser,
+  );
 
   const workerProfileA = await createWorker(temp.db, workerAUser, 'verified', service.id, IDS.workerProfileA);
   const workerProfileB = await createWorker(temp.db, workerBUser, 'verified', service.id, IDS.workerProfileB);
