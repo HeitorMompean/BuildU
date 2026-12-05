@@ -141,7 +141,9 @@ describe.skipIf(!databaseAvailable)('MatchingRepository (PostGIS)', () => {
     const ids = candidates.map((candidate) => candidate.workerId);
 
     expect(ids).toContain(nearWorker.workerId);
-    expect(ids).toContain(base.workerId);
+    // `seedBase`'s worker has neither a skill row nor a service area, so the
+    // bounded query correctly excludes it.
+    expect(ids).not.toContain(base.workerId);
     expect(ids).not.toContain(farWorker.workerId);
     expect(ids).not.toContain(pendingWorker.workerId);
     expect(ids).not.toContain(suspendedWorker.workerId);

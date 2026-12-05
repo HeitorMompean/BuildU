@@ -148,7 +148,9 @@ export class QuotesService {
   }
 
   async rejectQuote(actor: Principal, id: string, body: RejectQuoteDto): Promise<QuoteDto> {
-    return withTransaction(this.db, async (trx) => {
+    // Read the new state after the transaction commits: `repo.findById` is
+    // bound to the pool, so calling it inside `trx` would see the old row.
+    const quoteId = await withTransaction(this.db, async (trx) => {
       const quote = await this.repo.lockById(trx, id);
       if (!quote) throw quoteNotFound();
       const job = await this.repo.lockJob(trx, quote.jobId);
@@ -184,10 +186,12 @@ export class QuotesService {
         metadata: { reason: body.reason, jobId: quote.jobId, totalMinor: quote.totalMinor },
       });
 
-      const updated = await this.repo.findById(quote.id);
-      if (!updated) throw quoteNotFound();
-      return toQuote(updated);
+      return quote.id;
     });
+
+    const updated = await this.repo.findById(quoteId);
+    if (!updated) throw quoteNotFound();
+    return toQuote(updated);
   }
 
   async withdrawQuote(
@@ -195,7 +199,7 @@ export class QuotesService {
     id: string,
     body: WithdrawQuoteDto,
   ): Promise<QuoteDto> {
-    return withTransaction(this.db, async (trx) => {
+    const quoteId = await withTransaction(this.db, async (trx) => {
       const quote = await this.repo.lockById(trx, id);
       if (!quote) throw quoteNotFound();
 
@@ -224,10 +228,12 @@ export class QuotesService {
         metadata: { reason: body.reason ?? null, jobId: quote.jobId },
       });
 
-      const updated = await this.repo.findById(quote.id);
-      if (!updated) throw quoteNotFound();
-      return toQuote(updated);
+      return quote.id;
     });
+
+    const updated = await this.repo.findById(quoteId);
+    if (!updated) throw quoteNotFound();
+    return toQuote(updated);
   }
 
   /**
