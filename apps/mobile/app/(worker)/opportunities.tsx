@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   OPPORTUNITY_STATUS_LABELS,
-  createMatchingApi,
   decisionFor,
   distanceLabel,
   remainingLabel,
