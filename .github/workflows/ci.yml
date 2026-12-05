@@ -1,0 +1,74 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.18.0, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check-secrets
+      - run: pnpm check-boundaries
+
+  database:
+    name: postgresql/postgis migrations and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Mirrored from the CI change on muse/02 by explicit human request so this
+    # branch's real-database suites run instead of skipping.
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.17.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.18.0, cache: pnpm }
+      - name: install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: verify PostGIS is available
+        run: psql "$TEST_DATABASE_URL" -c "select postgis_version()"
+      # Type generation introspects a migrated schema, so migrate the
+      # disposable database first; comparing against an empty one always drifts.
+      - name: apply migrations to the disposable database
+        run: |
+          if [ -f scripts/db/migrate.ts ]; then
+            npx tsx scripts/db/migrate.ts
+          else
+            echo "scripts/db absent on this branch; skipping migration step"
+          fi
+      - name: database tests
+        run: pnpm --filter @hs/backend test
+      - name: migration manifest and generated-type drift
+        run: |
+          if [ -f scripts/db/check-migrations.ts ]; then
+            npx tsx scripts/db/check-migrations.ts
+            npx tsx scripts/db/codegen.ts --check
+          else
+            echo "scripts/db absent on this branch; skipping database tooling checks"
+          fi
