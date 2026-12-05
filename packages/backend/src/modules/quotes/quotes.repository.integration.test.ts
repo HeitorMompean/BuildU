@@ -148,7 +148,7 @@ describe.skipIf(!databaseAvailable)('QuotesService (PostGIS)', () => {
       .orderBy('sort_order')
       .execute();
     expect(items).toEqual([
-      { description: 'Labour', quantity: 2, unit_amount_minor: '180000', amount_minor: '180000' },
+      { description: 'Labour', quantity: 2, unit_amount_minor: '90000', amount_minor: '180000' },
       { description: 'Parts', quantity: 1, unit_amount_minor: '15000', amount_minor: '15000' },
     ]);
 

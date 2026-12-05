@@ -179,7 +179,9 @@ export class MatchingService {
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
     if (query.cursor && !cursor) throw new AppError('INVALID_CURSOR', 'cursor is not valid', 400);
 
-    const rows = await this.repo.listForWorker(worker.workerId, {
+    // `listForWorker` filters on `worker_profiles.user_id`, so it takes the
+    // authenticated user id, not the profile id.
+    const rows = await this.repo.listForWorker(actor.userId, {
       // The contract says `open`; migration 0006 stores `pending`.
       status: query.status === undefined || query.status === 'open' ? 'pending' : query.status,
       ...(cursor ? { cursor } : {}),
@@ -251,10 +253,13 @@ export class MatchingService {
         actorUserId: actor.userId,
         reason: null,
       });
+      // Report the persisted `updated_at` so the first response and the
+      // idempotent repeat both come from the database clock.
+      const persisted = await this.repo.lockById(trx, opportunity.id);
       return {
         opportunityId: opportunity.id,
         status: 'accepted' as const,
-        acceptedAt: at.toISOString(),
+        acceptedAt: (persisted?.updatedAt ?? at).toISOString(),
         quoteDeadlineAt: opportunity.expiresAt.toISOString(),
       };
     });

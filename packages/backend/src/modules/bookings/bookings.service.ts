@@ -144,7 +144,9 @@ export class BookingsService {
       throw new AppError('FORBIDDEN', 'only trusted payment confirmation may schedule', 403);
     }
     const transitionAt = at ?? this.now().toISOString();
-    return withTransaction(this.db, async (trx) => {
+    // Read the new state after commit: `repo.findById` uses the pool, so a
+    // call inside `trx` would return the pre-transaction row.
+    const bookingId = await withTransaction(this.db, async (trx) => {
       const locked = await this.repo.lockById(trx, id);
       if (!locked) throw bookingNotFound();
       const domainBooking = toDomainBooking(locked);
@@ -180,10 +182,12 @@ export class BookingsService {
         metadata: { jobId: locked.jobId },
       });
 
-      const updated = await this.repo.findById(locked.id);
-      if (!updated) throw bookingNotFound();
-      return toBooking(updated, this.now());
+      return locked.id;
     });
+
+    const updated = await this.repo.findById(bookingId);
+    if (!updated) throw bookingNotFound();
+    return toBooking(updated, this.now());
   }
 
   async history(
