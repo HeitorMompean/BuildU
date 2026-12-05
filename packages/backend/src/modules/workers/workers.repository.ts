@@ -78,15 +78,17 @@ const WORKER_SELECT = sql`
     LIMIT 1
   ) area ON true
   LEFT JOIN LATERAL (
+    -- jsonb, not json: only jsonb has an equality operator, so the aggregate
+    -- below can participate in the outer GROUP BY.
     SELECT COALESCE(
-             json_agg(
-               json_build_object(
+             jsonb_agg(
+               jsonb_build_object(
                  'dayOfWeek', w.weekday,
                  'startMinute', w.start_minute,
                  'endMinute', w.end_minute
                ) ORDER BY w.weekday, w.start_minute
              ),
-             '[]'::json
+             '[]'::jsonb
            ) AS rows
     FROM worker_availability w
     WHERE w.worker_id = p.id
