@@ -259,7 +259,11 @@ export class BookingsService {
 
     const updated = await this.repo.findById(id);
     if (!updated) throw bookingNotFound();
-    return toBooking(updated, at);
+    // Evaluate against the post-commit clock: `startedAt`/`completedAt` come from
+    // `booking_status_history.created_at`, which the database writes inside the
+    // transaction, so the pre-transaction `at` can be older than them and make
+    // `disputeEligible` (a non-negative age) flicker to false.
+    return toBooking(updated, this.now());
   }
 }
 
