@@ -1,0 +1,46 @@
+export {
+  createWorkerApi,
+  workerApiFromConfig,
+  type Availability,
+  type AvailabilityInput,
+  type ServiceAreaInput,
+  type WorkerApi,
+  type WorkerProfile,
+  type WorkerProfileInput,
+} from './api.js';
+export {
+  BIO_MAX,
+  DISPLAY_NAME_MAX,
+  MAX_RADIUS_METERS,
+  MAX_WINDOWS,
+  MIN_RADIUS_METERS,
+  availabilitySummary,
+  formatMinutes,
+  hasErrors,
+  parseCoordinate,
+  parseTimeOfDay,
+  validateAvailabilityDraft,
+  validateProfileDraft,
+  validateServiceAreaDraft,
+  workerEligibility,
+  type AvailabilityDraft,
+  type AvailabilityWindowDraft,
+  type Eligibility,
+  type FieldErrors,
+  type ProfileDraft,
+  type ServiceAreaDraft,
+} from './profile.js';
+export {
+  classifyFailure,
+  createTransport,
+  newIdempotencyKey,
+  WorkerApiError,
+  type ApiErrorBody,
+  type FailureKind,
+  type SafeFailure,
+  type Transport,
+  type TransportConfig,
+  type TransportRequest,
+} from './transport.js';
+export { useResource, type Resource, type ResourceState } from './use-resource.js';
+export { useWorkerApis, type WorkerApis } from './connect.js';
