@@ -1,2 +1,5 @@
-import { NextResponse } from 'next/server';
-export async function GET(): Promise<NextResponse> { return NextResponse.json({ status: 'ok' }); }
+export const dynamic = 'force-dynamic';
+
+export function GET(): Response {
+  return Response.json({ status: 'ok' }, { headers: { 'Cache-Control': 'no-store' } });
+}
