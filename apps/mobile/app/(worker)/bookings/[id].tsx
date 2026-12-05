@@ -1,160 +1,149 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert } from 'react-native';
 
 import {
-  actionConfirmation,
-  actionLabel,
-  allowedActions,
-  createBookingApi,
-  isConflict,
-  requiresReason,
-  scheduleLabel,
-  statusLabel,
-  validateReason,
-  type Booking,
+  BOOKING_STATUS_LABELS,
+  availableBookingActions,
+  bookingActionConfirmation,
+  bookingActionLabel,
+  bookingScheduleLabel,
+  bookingTimeline,
+  bookingTotalLabel,
+  requiresCancellationReason,
+  serviceLocationNote,
+  validateCancellationReason,
   type BookingAction,
 } from '../../../src/features/bookings/index.js';
-import { formatMoney } from '../../../src/features/quotes/index.js';
-import { createSubmissionGuard } from '../../../src/features/workers/index.js';
-import { useWorkerHttp } from '../../../src/features/workers/hooks.js';
-
-const guard = createSubmissionGuard();
+import { useWorkerApis } from '../../../src/features/workers/connect.js';
+import { classifyFailure, newIdempotencyKey, type SafeFailure } from '../../../src/features/workers/transport.js';
+import { useResource } from '../../../src/features/workers/use-resource.js';
+import {
+  ActionButton,
+  Card,
+  Field,
+  InlineError,
+  KeyValue,
+  Loading,
+  Notice,
+  StatusPill,
+  WorkerPage,
+} from '../../../src/features/workers/ui.js';
 
 export default function BookingDetailScreen(): React.JSX.Element {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { http, signedIn } = useWorkerHttp();
-  const api = createBookingApi(http);
-  const [booking, setBooking] = useState<Booking | null>(null);
+  const { bookings } = useWorkerApis();
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<SafeFailure | null>(null);
+  const [busyAction, setBusyAction] = useState<BookingAction | null>(null);
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      setBooking(await api.get(id));
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not load this booking.');
-    }
-  }, [id, http]);
+  const load = useCallback(() => {
+    if (!id) return Promise.reject(new Error('missing booking id'));
+    return bookings.get(id);
+  }, [id, bookings]);
 
-  useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
+  const resource = useResource(load, [load]);
 
-  const run = (action: BookingAction) => {
-    if (!booking) return;
-    if (requiresReason(action)) {
-      const invalid = validateReason(reason);
+  if (resource.state.status === 'loading') {
+    return (
+      <WorkerPage title="Booking">
+        <Loading label="Loading booking…" />
+      </WorkerPage>
+    );
+  }
+  if (resource.state.status === 'error') {
+    return (
+      <WorkerPage title="Booking">
+        <Notice failure={resource.state.failure} />
+        <ActionButton label="Try again" variant="secondary" onPress={resource.reload} />
+      </WorkerPage>
+    );
+  }
+
+  const booking = resource.state.data;
+  const actions = availableBookingActions(booking.status);
+  const reasonError = requiresCancellationReason('cancel') ? validateCancellationReason(reason) : null;
+
+  const execute = async (action: BookingAction) => {
+    if (action === 'cancel') {
+      const invalid = validateCancellationReason(reason);
       if (invalid) {
-        setError(invalid);
+        setFailure({ kind: 'validation', message: invalid });
         return;
       }
     }
-    const confirmation = actionConfirmation(action);
+    setBusyAction(action);
+    setFailure(null);
+    try {
+      const key = newIdempotencyKey();
+      const updated =
+        action === 'start'
+          ? await bookings.start(booking.id, booking.version, key)
+          : action === 'complete'
+            ? await bookings.complete(booking.id, booking.version, key)
+            : await bookings.cancel(booking.id, booking.version, reason.trim(), key);
+      resource.setData(updated);
+    } catch (error) {
+      setFailure(classifyFailure(error));
+      // A stale version must be reloaded before another attempt.
+      if (classifyFailure(error).kind === 'conflict') resource.reload();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const confirm = (action: BookingAction) => {
+    const confirmation = bookingActionConfirmation(action);
     Alert.alert(confirmation.title, confirmation.message, [
-      { text: 'Not now', style: 'cancel' },
+      { text: 'Cancel', style: 'cancel' },
       {
-        text: actionLabel(action),
-        style: action === 'cancel' ? 'destructive' : 'default',
-        onPress: () => {
-          void guard(async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              const version = { version: booking.version };
-              const updated =
-                action === 'start'
-                  ? await api.start(booking.id, version)
-                  : action === 'complete'
-                    ? await api.complete(booking.id, version)
-                    : await api.cancel(booking.id, { version: booking.version, reason: reason.trim() });
-              setBooking(updated);
-            } catch (failure) {
-              setError(
-                isConflict(failure)
-                  ? 'This booking changed while you were looking at it. Reload and check the current state.'
-                  : 'Could not update this booking. Check your connection and retry.',
-              );
-            } finally {
-              setBusy(false);
-            }
-          });
-        },
+        text: bookingActionLabel(action),
+        style: confirmation.destructive ? 'destructive' : 'default',
+        onPress: () => void execute(action),
       },
     ]);
   };
 
-  if (!signedIn) return <View style={styles.centered}><Text>Sign in to view this booking.</Text></View>;
-  if (!booking) {
-    return (
-      <View style={styles.centered}>
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : <ActivityIndicator />}
-      </View>
-    );
-  }
-
-  const actions = allowedActions(booking);
-
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{statusLabel(booking.status)}</Text>
-      <Text style={styles.muted}>{scheduleLabel(booking)}</Text>
-      <Text style={styles.total}>{formatMoney(booking.total)}</Text>
+    <WorkerPage title="Booking" subtitle={bookingTimeline(booking)}>
+      {failure ? <Notice failure={failure} /> : null}
+      <Card>
+        <StatusPill
+          label={BOOKING_STATUS_LABELS[booking.status]}
+          tone={booking.status === 'completed' ? 'positive' : booking.status === 'cancelled' ? 'danger' : 'neutral'}
+        />
+        <KeyValue label="Schedule" value={bookingScheduleLabel(booking)} />
+        <KeyValue label="Total" value={bookingTotalLabel(booking)} />
+      </Card>
 
       {actions.includes('cancel') ? (
-        <View style={styles.card}>
-          <Text style={styles.label}>Cancellation reason</Text>
-          <TextInput
-            accessibilityLabel="Cancellation reason"
+        <Card>
+          <Field
+            label="Cancellation reason"
             value={reason}
-            onChangeText={setReason}
-            style={styles.input}
             multiline
+            onChangeText={setReason}
+            error={busyAction === 'cancel' && reasonError ? reasonError : undefined}
           />
-        </View>
+          <InlineError message={reason.trim().length > 0 ? reasonError ?? undefined : undefined} />
+        </Card>
       ) : null}
 
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-
-      {actions.map((action) => (
-        <Pressable
-          key={action}
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => run(action)}
-          style={[
-            action === 'cancel' ? styles.destructive : styles.primary,
-            busy && styles.disabled,
-          ]}
-        >
-          <Text style={action === 'cancel' ? styles.destructiveText : styles.primaryText}>
-            {busy ? 'Saving…' : actionLabel(action)}
-          </Text>
-        </Pressable>
-      ))}
+      <Notice tone="info" failure={{ message: serviceLocationNote() }} />
 
       {actions.length === 0 ? (
-        <Text style={styles.muted}>No actions are available for this booking.</Text>
+        <Notice tone="info" failure={{ message: 'No actions are available for this booking.' }} />
       ) : null}
-    </ScrollView>
+      {actions.map((action) => (
+        <ActionButton
+          key={action}
+          label={bookingActionLabel(action)}
+          variant={action === 'cancel' ? 'danger' : 'primary'}
+          busy={busyAction === action}
+          disabled={busyAction !== null && busyAction !== action}
+          onPress={() => confirm(action)}
+        />
+      ))}
+    </WorkerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { padding: 16, gap: 10 },
-  title: { fontSize: 22, fontWeight: '700' },
-  total: { fontSize: 24, fontWeight: '700' },
-  card: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12, padding: 12, gap: 6, marginTop: 8 },
-  label: { fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 10, padding: 12, minHeight: 72, textAlignVertical: 'top' },
-  muted: { color: '#475467' },
-  error: { color: '#b42318' },
-  primary: { backgroundColor: '#175cd3', padding: 14, borderRadius: 12, alignItems: 'center' },
-  primaryText: { color: '#fff', fontWeight: '600' },
-  destructive: { borderWidth: 1, borderColor: '#d92d20', padding: 14, borderRadius: 12, alignItems: 'center' },
-  destructiveText: { color: '#b42318', fontWeight: '600' },
-  disabled: { opacity: 0.5 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-});

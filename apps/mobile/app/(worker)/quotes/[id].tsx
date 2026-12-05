@@ -1,78 +1,77 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback } from 'react';
 
 import {
-  createQuoteApi,
-  expiryLabel,
   formatMoney,
-  statusLabel,
-  type Quote,
+  quoteExpiryLabel,
+  quoteHistoryLabel,
+  quoteStatusLabel,
 } from '../../../src/features/quotes/index.js';
-import { useWorkerHttp } from '../../../src/features/workers/hooks.js';
+import { useWorkerApis } from '../../../src/features/workers/connect.js';
+import { useResource } from '../../../src/features/workers/use-resource.js';
+import {
+  ActionButton,
+  Card,
+  KeyValue,
+  Loading,
+  Notice,
+  StatusPill,
+  WorkerPage,
+} from '../../../src/features/workers/ui.js';
 
 export default function QuoteDetailScreen(): React.JSX.Element {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { http, signedIn } = useWorkerHttp();
-  const api = createQuoteApi(http);
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { quotes } = useWorkerApis();
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      setQuote(await api.get(id));
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not load this quote.');
-    }
-  }, [id, http]);
+  const load = useCallback(() => {
+    if (!id) return Promise.reject(new Error('missing quote id'));
+    return quotes.get(id);
+  }, [id, quotes]);
 
-  useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
+  const resource = useResource(load, [load]);
 
-  if (!signedIn) return <View style={styles.centered}><Text>Sign in to view this quote.</Text></View>;
-  if (!quote) {
+  if (resource.state.status === 'loading') {
     return (
-      <View style={styles.centered}>
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : <ActivityIndicator />}
-      </View>
+      <WorkerPage title="Quote">
+        <Loading label="Loading quote…" />
+      </WorkerPage>
+    );
+  }
+  if (resource.state.status === 'error') {
+    return (
+      <WorkerPage title="Quote">
+        <Notice failure={resource.state.failure} />
+        <ActionButton label="Try again" variant="secondary" onPress={resource.reload} />
+      </WorkerPage>
     );
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{statusLabel(quote.status)}</Text>
-      <Text style={styles.muted}>{expiryLabel(quote, new Date())}</Text>
-      <Text style={styles.total}>{formatMoney(quote.total)}</Text>
+  const quote = resource.state.data;
+  const now = Date.now();
 
-      {quote.message ? <Text style={styles.muted}>{quote.message}</Text> : null}
+  return (
+    <WorkerPage title="Your quote" subtitle={quoteHistoryLabel(quote)}>
+      <Card>
+        <StatusPill
+          label={quoteStatusLabel(quote, now)}
+          tone={quote.status === 'accepted' ? 'positive' : quote.status === 'rejected' ? 'danger' : 'neutral'}
+        />
+        <KeyValue label="Total" value={formatMoney(quote.total)} />
+        <KeyValue label="Expiry" value={quoteExpiryLabel(quote.validUntil, now)} />
+      </Card>
+
+      {quote.message ? (
+        <Card>
+          <KeyValue label="Message" value={quote.message} />
+        </Card>
+      ) : null}
 
       {quote.lineItems.map((item) => (
-        <View key={item.id} style={styles.row}>
-          <View style={styles.grow}>
-            <Text style={styles.label}>{item.description}</Text>
-            <Text style={styles.muted}>
-              {item.quantity} × {formatMoney(item.unitPrice)}
-            </Text>
-          </View>
-          <Text style={styles.label}>{formatMoney(item.amount)}</Text>
-        </View>
+        <Card key={item.id}>
+          <KeyValue label={item.description} value={formatMoney(item.amount)} />
+          <KeyValue label="Quantity × unit price" value={`${item.quantity} × ${formatMoney(item.unitPrice)}`} />
+        </Card>
       ))}
-
-      <Text style={styles.muted}>Submitted {new Date(quote.createdAt).toLocaleString()}</Text>
-    </ScrollView>
+    </WorkerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { padding: 16, gap: 10 },
-  title: { fontSize: 22, fontWeight: '700' },
-  total: { fontSize: 24, fontWeight: '700' },
-  row: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#eaecf0', paddingVertical: 10, gap: 8 },
-  grow: { flex: 1 },
-  label: { fontWeight: '600' },
-  muted: { color: '#475467' },
-  error: { color: '#b42318' },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-});

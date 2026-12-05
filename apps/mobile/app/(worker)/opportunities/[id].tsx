@@ -1,135 +1,134 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
-  coarseLocationLabel,
-  conflictMessage,
-  createOpportunityApi,
-  decisionState,
+  canDecide,
+  coarseAreaLabel,
+  createMatchingApi,
+  distanceLabel,
+  isExpired,
+  quoteDeadlineLabel,
+  remainingLabel,
   scheduleLabel,
   type Opportunity,
 } from '../../../src/features/matching/index.js';
 import { formatMoney } from '../../../src/features/quotes/index.js';
+import { useWorkerApis } from '../../../src/features/workers/connect.js';
+import { classifyFailure, newIdempotencyKey, type SafeFailure } from '../../../src/features/workers/transport.js';
 import {
-  createIdempotencyKey,
-  createSubmissionGuard,
-} from '../../../src/features/workers/index.js';
-import { useWorkerHttp } from '../../../src/features/workers/hooks.js';
-
-const guard = createSubmissionGuard();
+  ActionButton,
+  Card,
+  KeyValue,
+  Loading,
+  Notice,
+  StatusPill,
+  WorkerPage,
+} from '../../../src/features/workers/ui.js';
 
 export default function OpportunityDetailScreen(): React.JSX.Element {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { http, signedIn } = useWorkerHttp();
-  const api = createOpportunityApi(http);
+  const router = useRouter();
+  const { matching, profile: profileApi } = useWorkerApis();
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [failure, setFailure] = useState<SafeFailure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
+    setFailure(null);
     try {
-      // The contract has no single-opportunity read, so match it in the first page.
-      const page = await api.list({ limit: 50 });
-      setOpportunity(page.items.find((item) => item.id === id) ?? null);
-      setError(page.items.some((item) => item.id === id) ? null : 'This opportunity is no longer available.');
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not load this opportunity.');
+      const [page, profile] = await Promise.all([matching.list({ limit: 50 }), profileApi.getProfile()]);
+      const found = page.items.find((item) => item.id === id) ?? null;
+      setOpportunity(found);
+      setVerified(profile.verificationStatus === 'verified');
+      if (!found) setFailure({ kind: 'not_found', message: 'This opportunity is no longer in your list.' });
+    } catch (error) {
+      setFailure(classifyFailure(error));
     }
-  }, [id, http]);
+  }, [id, matching, profileApi]);
 
   useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
+    void load();
+  }, [load]);
 
-  const decide = (action: 'accept' | 'decline') => {
+  const act = (action: 'accept' | 'decline') => {
     if (!opportunity) return;
-    Alert.alert(
-      action === 'accept' ? 'Accept this opportunity?' : 'Decline this opportunity?',
-      action === 'accept'
-        ? 'You will be able to send a quote to the customer.'
-        : 'It will be removed from your list.',
-      [
-        { text: 'Keep looking', style: 'cancel' },
-        {
-          text: action === 'accept' ? 'Accept' : 'Decline',
-          style: action === 'decline' ? 'destructive' : 'default',
-          onPress: () => {
-            void guard(async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                const key = createIdempotencyKey();
-                const updated =
-                  action === 'accept'
-                    ? await api.accept(opportunity.id, { version: opportunity.version }, key)
-                    : await api.decline(opportunity.id, { version: opportunity.version }, key);
-                setOpportunity(updated);
-              } catch (failure) {
-                setError(conflictMessage(failure));
-              } finally {
-                setBusy(false);
-              }
-            });
-          },
-        },
-      ],
-    );
+    const execute = async () => {
+      setBusy(true);
+      setFailure(null);
+      try {
+        if (action === 'accept') {
+          const accepted = await matching.accept(opportunity.id, opportunity.version, newIdempotencyKey());
+          setNotice(
+            'deadline' in accepted && typeof accepted.deadline === 'string'
+              ? quoteDeadlineLabel(accepted.deadline)
+              : 'Opportunity accepted. Send your quote next.',
+          );
+          router.push(`/quotes/new/${opportunity.job.jobId}`);
+        } else {
+          await matching.decline(opportunity.id, opportunity.version, newIdempotencyKey());
+          setNotice('Opportunity declined.');
+          setOpportunity({ ...opportunity, status: 'declined' });
+        }
+      } catch (error) {
+        setFailure(classifyFailure(error));
+      } finally {
+        setBusy(false);
+      }
+    };
+    if (action === 'accept') {
+      Alert.alert('Accept this opportunity?', 'You will be asked to send a quote to the customer.', [
+        { text: 'Not yet', style: 'cancel' },
+        { text: 'Accept', onPress: () => void execute() },
+      ]);
+    } else {
+      Alert.alert('Decline this opportunity?', 'It will be removed from your list.', [
+        { text: 'Keep it', style: 'cancel' },
+        { text: 'Decline', style: 'destructive', onPress: () => void execute() },
+      ]);
+    }
   };
 
-  if (!signedIn) return <View style={styles.centered}><Text>Sign in to view this opportunity.</Text></View>;
   if (!opportunity) {
     return (
-      <View style={styles.centered}>
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : <ActivityIndicator />}
-      </View>
+      <WorkerPage title="Opportunity">
+        {failure ? <Notice failure={failure} /> : <Loading />}
+        {failure ? <ActionButton label="Back to opportunities" variant="secondary" onPress={() => router.back()} /> : null}
+      </WorkerPage>
     );
   }
 
-  const decision = decisionState(opportunity, { now: new Date(), verificationStatus: 'verified' });
   const job = opportunity.job;
+  const expired = isExpired(opportunity, Date.now());
+  const decidable = verified && canDecide(opportunity, Date.now());
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{job.title}</Text>
-      <Text style={styles.muted}>{scheduleLabel(job)}</Text>
-      <Text style={styles.muted}>{coarseLocationLabel(job)}</Text>
-      <Text style={styles.muted}>{job.budget ? `Budget ${formatMoney(job.budget)}` : 'Budget open'}</Text>
-      <Text style={styles.section}>Status: {opportunity.status}</Text>
-
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={!decision.canAccept || busy}
-        onPress={() => decide('accept')}
-        style={[styles.primary, (!decision.canAccept || busy) && styles.disabled]}
-      >
-        <Text style={styles.primaryText}>{busy ? 'Saving…' : 'Accept opportunity'}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={!decision.canDecline || busy}
-        onPress={() => decide('decline')}
-        style={[styles.secondary, (!decision.canDecline || busy) && styles.disabled]}
-      >
-        <Text>Decline</Text>
-      </Pressable>
-      {decision.reason ? <Text style={styles.muted}>{decision.reason}</Text> : null}
-    </ScrollView>
+    <WorkerPage title={job.title} subtitle="Approximate location until the job is assigned.">
+      {notice ? <Notice tone="info" failure={{ message: notice }} /> : null}
+      {failure ? <Notice failure={failure} /> : null}
+      <Card>
+        <StatusPill label={opportunity.status} tone={expired ? 'warning' : 'positive'} />
+        <KeyValue label="When" value={scheduleLabel(job.schedule.startAt, job.schedule.endAt)} />
+        <KeyValue label="Area" value={`${coarseAreaLabel(job.approximateArea)} · ${distanceLabel(job.distanceMeters)}`} />
+        <KeyValue label="Budget" value={job.budget ? formatMoney(job.budget) : 'Open to quotes'} />
+        <KeyValue label="Expires" value={remainingLabel(opportunity.expiresAt, Date.now())} />
+      </Card>
+      {!verified ? (
+        <Notice
+          tone="info"
+          failure={{ message: 'Only verified workers can accept opportunities. Finish verification first.' }}
+        />
+      ) : null}
+      <ActionButton label="Accept and quote" disabled={!decidable} busy={busy} onPress={() => act('accept')} />
+      <ActionButton
+        label="Decline"
+        variant="secondary"
+        disabled={busy || expired || opportunity.status !== 'open'}
+        onPress={() => act('decline')}
+      />
+    </WorkerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { padding: 16, gap: 10 },
-  title: { fontSize: 22, fontWeight: '700' },
-  section: { marginTop: 12, fontWeight: '600' },
-  muted: { color: '#475467' },
-  error: { color: '#b42318', marginTop: 8 },
-  primary: { backgroundColor: '#175cd3', padding: 14, borderRadius: 12, alignItems: 'center', marginTop: 12 },
-  primaryText: { color: '#fff', fontWeight: '600' },
-  secondary: { borderWidth: 1, borderColor: '#d0d5dd', padding: 14, borderRadius: 12, alignItems: 'center' },
-  disabled: { opacity: 0.5 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-});

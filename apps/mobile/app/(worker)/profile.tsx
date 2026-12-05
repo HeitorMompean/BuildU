@@ -1,319 +1,480 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import {
   availabilitySummary,
-  createWorkerProfileApi,
-  DAY_LABELS,
+  classifyFailure,
   formatMinutes,
+  hasErrors,
+  newIdempotencyKey,
   parseCoordinate,
-  toProfileForm,
-  validateProfileForm,
-  validateWindows,
-  verificationNotice,
+  parseTimeOfDay,
+  useResource,
+  useWorkerApis,
+  validateAvailabilityDraft,
+  validateProfileDraft,
+  validateServiceAreaDraft,
+  workerEligibility,
   type Availability,
-  type AvailabilityWindow,
+  type AvailabilityDraft,
+  type AvailabilityWindowDraft,
+  type FieldErrors,
+  type SafeFailure,
+  type ServiceAreaDraft,
   type WorkerProfile,
+  type WorkerProfileInput,
 } from '../../src/features/workers/index.js';
-import { useWorkerHttp } from '../../src/features/workers/hooks.js';
+import {
+  ActionButton,
+  Card,
+  Field,
+  InlineError,
+  KeyValue,
+  Loading,
+  Notice,
+  SectionTitle,
+  StatusPill,
+  WorkerPage,
+} from '../../src/features/workers/ui.js';
 
-interface WindowDraft {
-  readonly dayOfWeek: number;
-  readonly start: string;
-  readonly end: string;
+interface ProfileBundle {
+  readonly profile: WorkerProfile;
+  readonly availability: Availability;
 }
 
-function toDraft(window: AvailabilityWindow): WindowDraft {
-  return { dayOfWeek: window.dayOfWeek, start: formatMinutes(window.startMinute), end: formatMinutes(window.endMinute) };
-}
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
-function toWindow(draft: WindowDraft): AvailabilityWindow | null {
-  const parse = (value: string): number | null => {
-    const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-    if (!match) return null;
-    const minutes = Number(match[1]) * 60 + Number(match[2]);
-    return Number.isInteger(minutes) ? minutes : null;
-  };
-  const startMinute = parse(draft.start);
-  const endMinute = parse(draft.end);
-  if (startMinute === null || endMinute === null) return null;
-  return { dayOfWeek: draft.dayOfWeek, startMinute, endMinute };
-}
+const EMPTY_WINDOW = { dayOfWeek: 1, startMinute: '09:00', endMinute: '17:00' } as const;
 
 export default function WorkerProfileScreen(): React.JSX.Element {
-  const { http, signedIn } = useWorkerHttp();
-  const api = createWorkerProfileApi(http);
-  const [profile, setProfile] = useState<WorkerProfile | null>(null);
-  const [availability, setAvailability] = useState<Availability | null>(null);
-  const [form, setForm] = useState(toProfileForm({
-    displayName: '',
-    bio: null,
-    serviceArea: null,
-  } as WorkerProfile));
-  const [windows, setWindows] = useState<readonly WindowDraft[]>([]);
-  const [timezone, setTimezone] = useState('Europe/London');
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { profile: profileApi } = useWorkerApis();
+  const resource = useResource<ProfileBundle>(
+    async () => {
+      const [profile, availability] = await Promise.all([
+        profileApi.getProfile(),
+        profileApi.getAvailability(),
+      ]);
+      return { profile, availability };
+    },
+    [profileApi],
+  );
 
-  const load = useCallback(async () => {
-    try {
-      const [loadedProfile, loadedAvailability] = await Promise.all([api.getProfile(), api.getAvailability()]);
-      setProfile(loadedProfile);
-      setForm(toProfileForm(loadedProfile));
-      setAvailability(loadedAvailability);
-      setTimezone(loadedAvailability.timezone);
-      setWindows(loadedAvailability.windows.map(toDraft));
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not load your worker profile.');
-    }
-  }, [http]);
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [skills, setSkills] = useState('');
+  const [serviceArea, setServiceArea] = useState<ServiceAreaDraft>({
+    latitude: '',
+    longitude: '',
+    radiusMeters: '25000',
+  });
+  const [availabilityDraft, setAvailabilityDraft] = useState<AvailabilityDraft>({
+    timezone: 'Europe/London',
+    windows: [],
+  });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [failure, setFailure] = useState<SafeFailure | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'profile' | 'area' | 'availability' | null>(null);
+  const keyRef = useRef<Partial<Record<'profile' | 'area' | 'availability', string>>>({});
+
+  const data = resource.state.status === 'ready' ? resource.state.data : null;
 
   useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
+    if (!data) return;
+    setDisplayName(data.profile.displayName);
+    setBio(data.profile.bio ?? '');
+    setSkills(data.profile.skillIds.join(', '));
+    setServiceArea({
+      latitude: data.profile.serviceArea ? String(data.profile.serviceArea.latitude) : '',
+      longitude: data.profile.serviceArea ? String(data.profile.serviceArea.longitude) : '',
+      radiusMeters: data.profile.serviceArea
+        ? String(data.profile.serviceArea.radiusMeters)
+        : '25000',
+    });
+    setAvailabilityDraft({
+      timezone: data.availability.timezone,
+      windows: data.availability.windows.map((window) => ({
+        dayOfWeek: window.dayOfWeek,
+        startMinute: formatMinutes(window.startMinute),
+        endMinute: formatMinutes(window.endMinute),
+      })),
+    });
+  }, [data]);
 
-  const saveProfile = async () => {
-    if (!profile) return;
-    const invalid = validateProfileForm(form);
-    if (invalid) {
-      setError(invalid);
+  const idempotencyKey = (section: 'profile' | 'area' | 'availability'): string => {
+    const existing = keyRef.current[section];
+    if (existing) return existing;
+    const created = newIdempotencyKey(section);
+    keyRef.current[section] = created;
+    return created;
+  };
+
+  const clearKey = (section: 'profile' | 'area' | 'availability', retryable: boolean): void => {
+    if (!retryable) delete keyRef.current[section];
+  };
+
+  const replaceBundle = (patch: Partial<ProfileBundle>): void => {
+    if (!data) return;
+    resource.setData({ ...data, ...patch });
+  };
+
+  const saveProfile = async (): Promise<void> => {
+    if (!data) return;
+    const draft = {
+      displayName,
+      bio,
+      skillIds: skills
+        .split(',')
+        .map((value) => value.trim())
+        .filter((value) => value.length > 0),
+    };
+    const validation = validateProfileDraft(draft);
+    if (hasErrors(validation)) {
+      setErrors(validation);
+      setNotice(null);
       return;
     }
-    setBusy(true);
-    setError(null);
-    setSaved(null);
+    setErrors({});
+    setFailure(null);
+    setNotice(null);
+    setBusy('profile');
+    const key = idempotencyKey('profile');
     try {
-      const updated = await api.updateProfile({
-        version: profile.version,
-        displayName: form.displayName.trim(),
-        bio: form.bio.trim() ? form.bio.trim() : null,
-        skillIds: profile.skillIds,
-      });
-      setProfile(updated);
-      setForm(toProfileForm(updated));
-      setSaved('Profile saved.');
-    } catch (failure) {
-      setError(
-        failure instanceof Error && 'status' in failure && (failure as { status?: number }).status === 409
-          ? 'Your profile changed elsewhere. Reload before saving again.'
-          : 'Could not save your profile.',
-      );
+      const updated = await profileApi.replaceProfile(profileInput(data.profile, draft, bio), key);
+      delete keyRef.current.profile;
+      replaceBundle({ profile: updated });
+      setNotice('Profile saved.');
+    } catch (error) {
+      const classified = classifyFailure(error);
+      clearKey('profile', classified.retryable);
+      setFailure(classified);
+      if (classified.kind === 'conflict') resource.reload();
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  const saveServiceArea = async () => {
-    if (!profile) return;
-    const latitude = parseCoordinate(form.latitude);
-    const longitude = parseCoordinate(form.longitude);
+  const saveServiceArea = async (): Promise<void> => {
+    if (!data) return;
+    const validation = validateServiceAreaDraft(serviceArea);
+    if (hasErrors(validation)) {
+      setErrors(validation);
+      setNotice(null);
+      return;
+    }
+    const latitude = parseCoordinate(serviceArea.latitude, 90);
+    const longitude = parseCoordinate(serviceArea.longitude, 180);
     if (latitude === null || longitude === null) {
-      setError('Enter both a latitude and a longitude for your service area.');
+      setErrors(validation);
       return;
     }
-    setBusy(true);
-    setError(null);
+    setErrors({});
+    setFailure(null);
+    setNotice(null);
+    setBusy('area');
+    const key = idempotencyKey('area');
     try {
-      const updated = await api.updateServiceArea({
-        version: profile.version,
-        serviceArea: { latitude, longitude, radiusMeters: form.radiusMeters },
-      });
-      setProfile(updated);
-      setForm(toProfileForm(updated));
-      setSaved('Service area saved.');
-    } catch {
-      setError('Could not save your service area.');
+      const updated = await profileApi.replaceServiceArea(
+        {
+          version: data.profile.version,
+          serviceArea: { latitude, longitude, radiusMeters: Number(serviceArea.radiusMeters) },
+        },
+        key,
+      );
+      delete keyRef.current.area;
+      replaceBundle({ profile: updated });
+      setNotice('Service area saved.');
+    } catch (error) {
+      const classified = classifyFailure(error);
+      clearKey('area', classified.retryable);
+      setFailure(classified);
+      if (classified.kind === 'conflict') resource.reload();
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  const saveAvailability = async () => {
-    if (!availability) return;
-    const parsed: AvailabilityWindow[] = [];
-    for (const draft of windows) {
-      const window = toWindow(draft);
-      if (!window) {
-        setError('Availability times must use HH:MM, for example 09:00.');
-        return;
-      }
-      parsed.push(window);
-    }
-    const invalid = validateWindows(parsed);
-    if (invalid) {
-      setError(invalid);
+  const saveAvailability = async (): Promise<void> => {
+    if (!data) return;
+    const validation = validateAvailabilityDraft(availabilityDraft);
+    if (hasErrors(validation)) {
+      setErrors(validation);
+      setNotice(null);
       return;
     }
-    setBusy(true);
-    setError(null);
+    const windows = availabilityDraft.windows.map((window) => ({
+      dayOfWeek: window.dayOfWeek,
+      startMinute: parseTimeOfDay(window.startMinute) ?? 0,
+      endMinute: parseTimeOfDay(window.endMinute) ?? 0,
+    }));
+    setErrors({});
+    setFailure(null);
+    setNotice(null);
+    setBusy('availability');
+    const key = idempotencyKey('availability');
     try {
-      const updated = await api.updateAvailability({
-        version: availability.version,
-        timezone: timezone.trim(),
-        windows: parsed,
-      });
-      setAvailability(updated);
-      setWindows(updated.windows.map(toDraft));
-      setSaved('Availability saved.');
-    } catch {
-      setError('Could not save your availability.');
+      const updated = await profileApi.replaceAvailability(
+        {
+          version: data.availability.version,
+          timezone: availabilityDraft.timezone.trim(),
+          windows,
+        },
+        key,
+      );
+      delete keyRef.current.availability;
+      replaceBundle({ availability: updated });
+      setNotice('Availability saved.');
+    } catch (error) {
+      const classified = classifyFailure(error);
+      clearKey('availability', classified.retryable);
+      setFailure(classified);
+      if (classified.kind === 'conflict') resource.reload();
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  if (!signedIn) return <View style={styles.centered}><Text>Sign in to edit your worker profile.</Text></View>;
-  if (!profile || !availability) {
+  const updateWindow = (index: number, patch: Partial<AvailabilityWindowDraft>): void => {
+    setAvailabilityDraft((current) => ({
+      ...current,
+      windows: current.windows.map((window, position) =>
+        position === index ? { ...window, ...patch } : window,
+      ),
+    }));
+  };
+
+  if (resource.state.status === 'loading') {
     return (
-      <View style={styles.centered}>
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : <ActivityIndicator />}
-      </View>
+      <WorkerPage title="Worker profile">
+        <Loading label="Loading your profile…" />
+      </WorkerPage>
+    );
+  }
+  if (resource.state.status === 'error') {
+    return (
+      <WorkerPage title="Worker profile">
+        <Notice failure={resource.state.failure} />
+        <ActionButton label="Try again" variant="secondary" onPress={resource.reload} />
+      </WorkerPage>
     );
   }
 
-  const notice = verificationNotice(profile);
+  const { profile, availability } = resource.state.data;
+  const eligibility = workerEligibility(profile);
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-
-      <Text style={styles.section}>Profile</Text>
-      <Text style={styles.label}>Display name</Text>
-      <TextInput
-        accessibilityLabel="Display name"
-        value={form.displayName}
-        onChangeText={(displayName) => setForm({ ...form, displayName })}
-        style={styles.input}
-      />
-      <Text style={styles.label}>Bio</Text>
-      <TextInput
-        accessibilityLabel="Bio"
-        multiline
-        value={form.bio}
-        onChangeText={(bio) => setForm({ ...form, bio })}
-        style={[styles.input, styles.multiline]}
-      />
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveProfile()} style={styles.primary}>
-        <Text style={styles.primaryText}>Save profile</Text>
-      </Pressable>
-
-      <Text style={styles.section}>Service area</Text>
-      <Text style={styles.muted}>A coarse centre and radius. Your home address is never shown to customers.</Text>
-      <View style={styles.row}>
-        <TextInput
-          accessibilityLabel="Service area latitude"
-          keyboardType="numbers-and-punctuation"
-          placeholder="Latitude"
-          value={form.latitude}
-          onChangeText={(latitude) => setForm({ ...form, latitude })}
-          style={[styles.input, styles.half]}
+    <WorkerPage title="Worker profile" subtitle="How customers see you and when you work.">
+      {failure ? <Notice failure={failure} /> : null}
+      {notice ? <Notice tone="info" failure={{ message: notice }} /> : null}
+      {!eligibility.canReceiveOpportunities ? (
+        <Notice
+          failure={{ message: eligibility.reason ?? 'Your profile is not yet eligible for work.' }}
         />
-        <TextInput
-          accessibilityLabel="Service area longitude"
-          keyboardType="numbers-and-punctuation"
-          placeholder="Longitude"
-          value={form.longitude}
-          onChangeText={(longitude) => setForm({ ...form, longitude })}
-          style={[styles.input, styles.half]}
-        />
-      </View>
-      <TextInput
-        accessibilityLabel="Service radius in metres"
-        keyboardType="number-pad"
-        placeholder="Radius in metres"
-        value={String(form.radiusMeters)}
-        onChangeText={(value) =>
-          setForm({ ...form, radiusMeters: Number(value.replace(/[^0-9]/g, '') || '0') })
-        }
-        style={styles.input}
-      />
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveServiceArea()} style={styles.secondary}>
-        <Text>Save service area</Text>
-      </Pressable>
+      ) : null}
 
-      <Text style={styles.section}>Availability</Text>
-      <Text style={styles.muted}>{availabilitySummary(availability)}</Text>
-      <TextInput
-        accessibilityLabel="Availability timezone"
-        value={timezone}
-        onChangeText={setTimezone}
-        style={styles.input}
-      />
-      {windows.map((window, index) => (
-        <View key={index} style={styles.window}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Change day for window ${index + 1}`}
-            onPress={() =>
-              setWindows((current) =>
-                current.map((item, i) =>
-                  i === index ? { ...item, dayOfWeek: (item.dayOfWeek + 1) % 7 } : item,
-                ),
-              )
-            }
-          >
-            <Text style={styles.day}>{DAY_LABELS[window.dayOfWeek]}</Text>
-          </Pressable>
-          <TextInput
-            accessibilityLabel={`Window ${index + 1} start time`}
-            value={window.start}
-            onChangeText={(start) =>
-              setWindows((current) => current.map((item, i) => (i === index ? { ...item, start } : item)))
-            }
-            style={[styles.input, styles.half]}
+      <Card>
+        <View style={styles.row}>
+          <SectionTitle>Verification</SectionTitle>
+          <StatusPill
+            label={profile.verificationStatus}
+            tone={profile.verificationStatus === 'verified' ? 'positive' : 'warning'}
           />
-          <TextInput
-            accessibilityLabel={`Window ${index + 1} end time`}
-            value={window.end}
-            onChangeText={(end) =>
-              setWindows((current) => current.map((item, i) => (i === index ? { ...item, end } : item)))
-            }
-            style={[styles.input, styles.half]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Remove window ${index + 1}`}
-            onPress={() => setWindows((current) => current.filter((_, i) => i !== index))}
-          >
-            <Text style={styles.remove}>Remove</Text>
-          </Pressable>
         </View>
-      ))}
-      <Pressable
-        accessibilityRole="button"
-        style={styles.secondary}
-        onPress={() => setWindows((current) => [...current, { dayOfWeek: 1, start: '09:00', end: '17:00' }])}
-      >
-        <Text>Add availability window</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveAvailability()} style={styles.primary}>
-        <Text style={styles.primaryText}>Save availability</Text>
-      </Pressable>
+        <KeyValue
+          label="Rating"
+          value={
+            profile.ratingAverage
+              ? `${profile.ratingAverage} from ${profile.ratingCount} review${profile.ratingCount === 1 ? '' : 's'}`
+              : 'No reviews yet'
+          }
+        />
+        <Text style={styles.hint}>
+          Verification status is set by the operations team and cannot be changed here.
+        </Text>
+      </Card>
 
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {saved ? <Text accessibilityRole="alert" style={styles.saved}>{saved}</Text> : null}
-    </ScrollView>
+      <Card>
+        <SectionTitle>Public profile</SectionTitle>
+        <Field
+          label="Display name"
+          value={displayName}
+          onChangeText={setDisplayName}
+          error={errors['displayName']}
+          autoCapitalize="words"
+        />
+        <Field
+          label="Introduction"
+          value={bio}
+          onChangeText={setBio}
+          error={errors['bio']}
+          multiline
+          numberOfLines={4}
+          placeholder="Experience, guarantees, and what you bring."
+        />
+        <Field
+          label="Services offered (comma-separated service ids)"
+          value={skills}
+          onChangeText={setSkills}
+          autoCapitalize="none"
+          error={errors['skillIds']}
+          hint="Service ids come from the catalog; customer-facing names are shown from the catalog."
+        />
+        <ActionButton
+          label="Save profile"
+          busy={busy === 'profile'}
+          disabled={busy !== null}
+          onPress={() => void saveProfile()}
+        />
+      </Card>
+
+      <Card>
+        <SectionTitle>Service area</SectionTitle>
+        <Field
+          label="Centre latitude"
+          value={serviceArea.latitude}
+          onChangeText={(value) => setServiceArea((current) => ({ ...current, latitude: value }))}
+          keyboardType="numbers-and-punctuation"
+          error={errors['latitude']}
+          placeholder="51.5074"
+        />
+        <Field
+          label="Centre longitude"
+          value={serviceArea.longitude}
+          onChangeText={(value) => setServiceArea((current) => ({ ...current, longitude: value }))}
+          keyboardType="numbers-and-punctuation"
+          error={errors['longitude']}
+          placeholder="-0.1278"
+        />
+        <Field
+          label="Radius in metres"
+          value={serviceArea.radiusMeters}
+          onChangeText={(value) =>
+            setServiceArea((current) => ({ ...current, radiusMeters: value }))
+          }
+          keyboardType="number-pad"
+          error={errors['radiusMeters']}
+          hint="Between 1,000 m and 50,000 m."
+        />
+        <ActionButton
+          label="Save service area"
+          busy={busy === 'area'}
+          disabled={busy !== null}
+          onPress={() => void saveServiceArea()}
+        />
+      </Card>
+
+      <Card>
+        <SectionTitle>Weekly availability</SectionTitle>
+        <Text style={styles.hint}>{availabilitySummary(availability)}</Text>
+        <Field
+          label="Timezone"
+          value={availabilityDraft.timezone}
+          onChangeText={(value) =>
+            setAvailabilityDraft((current) => ({ ...current, timezone: value }))
+          }
+          autoCapitalize="none"
+          error={errors['timezone']}
+          hint="IANA timezone, for example Europe/London."
+        />
+        {availabilityDraft.windows.map((window, index) => (
+          <View key={`${index}-${window.dayOfWeek}`} style={styles.window}>
+            <Text style={styles.windowTitle}>{DAY_LABELS[window.dayOfWeek] ?? 'Day'}</Text>
+            <View style={styles.inlineFields}>
+              <View style={styles.flex}>
+                <Field
+                  label={`Day for window ${index + 1}`}
+                  value={String(window.dayOfWeek)}
+                  onChangeText={(value) => updateWindow(index, { dayOfWeek: Number(value) })}
+                  keyboardType="number-pad"
+                  error={
+                    errors[`windows.${index}.dayOfWeek`] ?? errors[`windows.day.${window.dayOfWeek}`]
+                  }
+                  hint="0 = Sunday"
+                />
+              </View>
+              <View style={styles.flex}>
+                <Field
+                  label="Start (HH:MM)"
+                  value={window.startMinute}
+                  onChangeText={(value) => updateWindow(index, { startMinute: value })}
+                  keyboardType="numbers-and-punctuation"
+                  error={errors[`windows.${index}.startMinute`]}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Field
+                  label="End (HH:MM)"
+                  value={window.endMinute}
+                  onChangeText={(value) => updateWindow(index, { endMinute: value })}
+                  keyboardType="numbers-and-punctuation"
+                  error={errors[`windows.${index}.endMinute`]}
+                />
+              </View>
+            </View>
+            <ActionButton
+              label={`Remove window ${index + 1}`}
+              variant="secondary"
+              onPress={() =>
+                setAvailabilityDraft((current) => ({
+                  ...current,
+                  windows: current.windows.filter((_, position) => position !== index),
+                }))
+              }
+            />
+          </View>
+        ))}
+        <InlineError message={errors['windows']} />
+        <ActionButton
+          label="Add availability window"
+          variant="secondary"
+          onPress={() =>
+            setAvailabilityDraft((current) => ({
+              ...current,
+              windows: [...current.windows, EMPTY_WINDOW],
+            }))
+          }
+        />
+        <ActionButton
+          label="Save availability"
+          busy={busy === 'availability'}
+          disabled={busy !== null}
+          onPress={() => void saveAvailability()}
+        />
+      </Card>
+    </WorkerPage>
   );
 }
 
+/**
+ * The generated `WorkerProfileInputDto.bio` is typed `Record<string, never> |
+ * null` (an artifact of the free-form schema), while the API accepts a string
+ * or null. Narrow the cast here, in one documented place, and report it as a
+ * contract-typing defect.
+ */
+function profileInput(
+  profile: WorkerProfile,
+  draft: {
+    readonly displayName: string;
+    readonly bio: string;
+    readonly skillIds: readonly string[];
+  },
+  bio: string,
+): WorkerProfileInput {
+  const trimmed = bio.trim();
+  const input: WorkerProfileInput = {
+    version: profile.version,
+    displayName: draft.displayName.trim(),
+    skillIds: [...draft.skillIds],
+  };
+  input.bio = (trimmed.length > 0 ? trimmed : null) as unknown as Record<string, never> | null;
+  return input;
+}
+
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 8 },
-  section: { fontSize: 18, fontWeight: '700', marginTop: 16 },
-  label: { fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 10, padding: 12 },
-  multiline: { minHeight: 88, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', gap: 8 },
-  half: { flex: 1 },
-  window: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  day: { fontWeight: '600', width: 40 },
-  remove: { color: '#b42318' },
-  muted: { color: '#475467' },
-  notice: { backgroundColor: '#fffaeb', padding: 12, borderRadius: 10, color: '#93370d' },
-  error: { color: '#b42318' },
-  saved: { color: '#067647' },
-  primary: { backgroundColor: '#175cd3', padding: 14, borderRadius: 12, alignItems: 'center', marginTop: 8 },
-  primaryText: { color: '#fff', fontWeight: '600' },
-  secondary: { borderWidth: 1, borderColor: '#d0d5dd', padding: 12, borderRadius: 12, alignItems: 'center', marginTop: 8 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  hint: { color: '#475467', fontSize: 13 },
+  window: { gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#eef0f4' },
+  windowTitle: { fontSize: 15, fontWeight: '600', color: '#101828' },
+  inlineFields: { flexDirection: 'row', gap: 8 },
+  flex: { flex: 1 },
 });

@@ -1,103 +1,87 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
-import { createOpportunityApi, expiryLabel, type Opportunity } from '../../src/features/matching/index.js';
-import { formatMoney } from '../../src/features/quotes/index.js';
-import { useWorkerHttp } from '../../src/features/workers/hooks.js';
+import {
+  OPPORTUNITY_STATUS_LABELS,
+  createMatchingApi,
+  decisionFor,
+  distanceLabel,
+  remainingLabel,
+  scheduleLabel,
+} from '../../src/features/matching/index.js';
+import { useWorkerApis } from '../../src/features/workers/connect.js';
+import { classifyFailure, type SafeFailure } from '../../src/features/workers/transport.js';
+import {
+  ActionButton,
+  Card,
+  EmptyState,
+  Loading,
+  Notice,
+  StatusPill,
+  WorkerPage,
+} from '../../src/features/workers/ui.js';
 
 export default function OpportunitiesScreen(): React.JSX.Element {
   const router = useRouter();
-  const { http, signedIn } = useWorkerHttp();
-  const api = createOpportunityApi(http);
-  const [items, setItems] = useState<readonly Opportunity[]>([]);
+  const { matching } = useWorkerApis();
+  const [items, setItems] = useState<readonly Awaited<ReturnType<typeof matching.list>>['items'][number][]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<SafeFailure | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(
     async (cursor?: string) => {
       setLoading(true);
-      setError(null);
+      setFailure(null);
       try {
-        const page = await api.list({ limit: 20, ...(cursor ? { cursor } : {}) });
+        const page = await matching.list({ limit: 20, ...(cursor ? { cursor } : {}) });
         setItems((current) => (cursor ? [...current, ...page.items] : page.items));
         setNextCursor(page.nextCursor);
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : 'Could not load opportunities.');
+      } catch (error) {
+        setFailure(classifyFailure(error));
       } finally {
         setLoading(false);
       }
     },
-    [http],
+    [matching],
   );
 
   useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
+    void load();
+  }, [load]);
 
-  if (!signedIn) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.muted}>Sign in as a worker to see opportunities.</Text>
-      </View>
-    );
-  }
+  const now = Date.now();
 
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(item) => item.id}
-      refreshControl={<RefreshControl refreshing={loading && items.length === 0} onRefresh={() => void load()} />}
-      ListEmptyComponent={
-        loading ? <ActivityIndicator /> : <Text style={styles.muted}>No opportunities right now.</Text>
-      }
-      ListFooterComponent={
-        error ? (
-          <Text style={styles.error} accessibilityRole="alert">
-            {error}
-          </Text>
-        ) : nextCursor ? (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.secondary}
-            onPress={() => void load(nextCursor)}
-          >
-            <Text>Load more</Text>
-          </Pressable>
-        ) : null
-      }
-      renderItem={({ item }) => {
-        const expired = new Date(item.expiresAt).getTime() <= Date.now();
+    <WorkerPage title="Opportunities" subtitle="Nearby jobs you can quote for.">
+      {failure ? <Notice failure={failure} /> : null}
+      {loading && items.length === 0 ? <Loading label="Loading opportunities…" /> : null}
+      {!loading && items.length === 0 && !failure ? (
+        <EmptyState message="No opportunities right now. Pull the list again later." />
+      ) : null}
+      {items.map((item) => {
+        const decision = decisionFor(item, now);
         return (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.card}
-            onPress={() => router.push(`/opportunities/${item.id}`)}
-          >
-            <Text style={styles.title}>{item.job.title}</Text>
-            <Text style={styles.muted}>{expiryLabel(item, new Date())}</Text>
-            <Text style={styles.muted}>
-              {item.job.budget ? `Budget ${formatMoney(item.job.budget)}` : 'Budget open'} ·{' '}
-              {(Math.round(item.job.distanceMeters / 100) / 10).toFixed(1)} km
-            </Text>
-            <Text style={[styles.badge, expired && styles.badgeExpired]}>{expired ? 'expired' : item.status}</Text>
-          </Pressable>
+          <Card key={item.id}>
+            <StatusPill
+              label={OPPORTUNITY_STATUS_LABELS[item.status]}
+              tone={decision === 'accept' ? 'positive' : decision === 'expired' ? 'warning' : 'neutral'}
+            />
+            <ActionButton label={item.job.title} variant="secondary" onPress={() => router.push(`/opportunities/${item.id}`)} />
+            <Notice
+              tone="info"
+              failure={{
+                message: `${scheduleLabel(item.job.schedule.startAt, item.job.schedule.endAt)} · ${distanceLabel(
+                  item.job.distanceMeters,
+                )} · ${remainingLabel(item.expiresAt, now)}`,
+              }}
+            />
+          </Card>
         );
-      }}
-      contentContainerStyle={styles.list}
-    />
+      })}
+      {nextCursor ? (
+        <ActionButton label="Load more" variant="secondary" busy={loading} onPress={() => void load(nextCursor)} />
+      ) : null}
+    </WorkerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  list: { padding: 16, gap: 12 },
-  card: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12, padding: 16, gap: 6 },
-  title: { fontSize: 17, fontWeight: '600' },
-  muted: { color: '#475467' },
-  error: { color: '#b42318', marginTop: 12 },
-  badge: { alignSelf: 'flex-start', color: '#175cd3', fontWeight: '600' },
-  badgeExpired: { color: '#b42318' },
-  secondary: { alignItems: 'center', padding: 12, borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-});

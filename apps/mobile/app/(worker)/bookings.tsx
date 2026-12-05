@@ -1,76 +1,80 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
-import { createBookingApi, scheduleLabel, statusLabel, type Booking } from '../../src/features/bookings/index.js';
-import { formatMoney } from '../../src/features/quotes/index.js';
-import { useWorkerHttp } from '../../src/features/workers/hooks.js';
+import {
+  BOOKING_STATUS_LABELS,
+  bookingScheduleLabel,
+  bookingTotalLabel,
+  createBookingsApi,
+} from '../../src/features/bookings/index.js';
+import { useWorkerApis } from '../../src/features/workers/connect.js';
+import { classifyFailure, type SafeFailure } from '../../src/features/workers/transport.js';
+import {
+  ActionButton,
+  Card,
+  EmptyState,
+  Loading,
+  Notice,
+  StatusPill,
+  WorkerPage,
+} from '../../src/features/workers/ui.js';
+
+type BookingItem = Awaited<ReturnType<ReturnType<typeof createBookingsApi>['list']>>['items'][number];
 
 export default function WorkerBookingsScreen(): React.JSX.Element {
   const router = useRouter();
-  const { http, signedIn } = useWorkerHttp();
-  const api = createBookingApi(http);
-  const [items, setItems] = useState<readonly Booking[]>([]);
+  const { bookings } = useWorkerApis();
+  const [items, setItems] = useState<readonly BookingItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<SafeFailure | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(
     async (cursor?: string) => {
       setLoading(true);
-      setError(null);
+      setFailure(null);
       try {
-        const page = await api.list({ limit: 20, ...(cursor ? { cursor } : {}) });
+        const page = await bookings.list({ limit: 20, ...(cursor ? { cursor } : {}) });
         setItems((current) => (cursor ? [...current, ...page.items] : page.items));
-        setNextCursor(page.nextCursor ?? null);
-      } catch (failure) {
-        setError(failure instanceof Error ? failure.message : 'Could not load bookings.');
+        setNextCursor(page.nextCursor);
+      } catch (error) {
+        setFailure(classifyFailure(error));
       } finally {
         setLoading(false);
       }
     },
-    [http],
+    [bookings],
   );
 
   useEffect(() => {
-    if (signedIn) void load();
-  }, [signedIn, load]);
-
-  if (!signedIn) return <View style={styles.centered}><Text>Sign in to see your bookings.</Text></View>;
+    void load();
+  }, [load]);
 
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(item) => item.id}
-      refreshControl={<RefreshControl refreshing={loading && items.length === 0} onRefresh={() => void load()} />}
-      ListEmptyComponent={loading ? <ActivityIndicator /> : <Text style={styles.muted}>No assigned bookings yet.</Text>}
-      ListFooterComponent={
-        error ? (
-          <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        ) : nextCursor ? (
-          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void load(nextCursor)}>
-            <Text>Load more</Text>
-          </Pressable>
-        ) : null
-      }
-      contentContainerStyle={styles.list}
-      renderItem={({ item }) => (
-        <Pressable accessibilityRole="button" style={styles.card} onPress={() => router.push(`/bookings/${item.id}`)}>
-          <Text style={styles.title}>{statusLabel(item.status)}</Text>
-          <Text style={styles.muted}>{scheduleLabel(item)}</Text>
-          <Text style={styles.muted}>{formatMoney(item.total)}</Text>
-        </Pressable>
-      )}
-    />
+    <WorkerPage title="My bookings" subtitle="Assigned work and its current state.">
+      {failure ? <Notice failure={failure} /> : null}
+      {loading && items.length === 0 ? <Loading label="Loading bookings…" /> : null}
+      {!loading && items.length === 0 && !failure ? <EmptyState message="No assigned bookings yet." /> : null}
+      {items.map((booking) => (
+        <Card key={booking.id}>
+          <StatusPill
+            label={BOOKING_STATUS_LABELS[booking.status]}
+            tone={booking.status === 'completed' ? 'positive' : booking.status === 'cancelled' ? 'danger' : 'neutral'}
+          />
+          <Notice
+            tone="info"
+            failure={{ message: `${bookingScheduleLabel(booking)} · ${bookingTotalLabel(booking)}` }}
+          />
+          <ActionButton
+            label="Open booking"
+            variant="secondary"
+            onPress={() => router.push(`/bookings/${booking.id}`)}
+          />
+        </Card>
+      ))}
+      {nextCursor ? (
+        <ActionButton label="Load more" variant="secondary" busy={loading} onPress={() => void load(nextCursor)} />
+      ) : null}
+    </WorkerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  list: { padding: 16, gap: 12 },
-  card: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12, padding: 16, gap: 6 },
-  title: { fontSize: 17, fontWeight: '600' },
-  muted: { color: '#475467' },
-  error: { color: '#b42318', marginTop: 12 },
-  secondary: { alignItems: 'center', padding: 12, borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-});
