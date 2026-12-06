@@ -20,3 +20,27 @@ export * from './modules/reviews/reviews.module.js';
 export * from './modules/disputes/disputes.module.js';
 export * from './modules/audit/audit.module.js';
 export * from './modules/operations/operations.module.js';
+
+// Reliability seams consumed by the worker and API composition roots. They are
+// named exports rather than star exports so the package entry stays a
+// deliberate public surface: consumers resolve `@hs/backend` through
+// `dist/index.js`, never through `src/`.
+export { DATABASE_CONNECTION } from './modules/identity/identity.repository.js';
+export {
+  createDatabase,
+  databaseConfigFromEnv,
+  poolConfig,
+  type DatabaseConfig,
+  type DatabaseHandle,
+} from './database/connection.js';
+export { InboxService, type DeliveryOutcome } from './reliability/inbox/inbox.service.js';
+export { SqsService } from './reliability/sqs/sqs.service.js';
+export {
+  DEFAULT_SCHEDULED_MAX_ATTEMPTS,
+  DEFAULT_SCHEDULER_LEASE_MS,
+  SchedulerService,
+  type RunDueSummary,
+  type ScheduleRequest,
+  type ScheduledHandler,
+} from './reliability/scheduling/scheduler.service.js';
+export { QuotesService } from './modules/quotes/quotes.service.js';

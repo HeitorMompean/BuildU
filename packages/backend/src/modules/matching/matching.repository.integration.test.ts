@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { systemPrincipal, workerPrincipal } from '@hs/domain/src/index.js';
+import { systemPrincipal, workerPrincipal } from '@hs/domain';
 import {
   createTempDatabase,
   databaseAvailable,

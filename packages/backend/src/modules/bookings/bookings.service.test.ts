@@ -2,7 +2,7 @@ import {
   customerPrincipal,
   systemPrincipal,
   workerPrincipal,
-} from '@hs/domain/src/index.js';
+} from '@hs/domain';
 import type { Kysely, Transaction } from 'kysely';
 import { describe, expect, it } from 'vitest';
 
