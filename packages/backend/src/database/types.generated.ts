@@ -74,6 +74,32 @@ export interface Disputes {
   updated_at: Generated<Date>;
 }
 
+export interface IdempotencyKeys {
+  id: Generated<string>;
+  scope: string;
+  idempotency_key: string;
+  request_fingerprint: string;
+  status: Generated<string>;
+  response_status: number | null;
+  response_body: unknown | null;
+  locked_until: Date | null;
+  expires_at: Date;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface InboxMessages {
+  id: Generated<string>;
+  consumer: string;
+  message_key: string;
+  status: Generated<string>;
+  attempts: Generated<number>;
+  first_seen_at: Date;
+  processed_at: Date | null;
+  last_error: string | null;
+  updated_at: Generated<Date>;
+}
+
 export interface JobStatusHistory {
   id: Generated<string>;
   job_id: string;
@@ -190,6 +216,26 @@ export interface OpportunityEvents {
   created_at: Generated<Date>;
 }
 
+export interface OutboxEvents {
+  id: Generated<string>;
+  event_type: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  payload: unknown;
+  dedupe_key: string | null;
+  occurred_at: Date;
+  available_at: Date;
+  attempts: Generated<number>;
+  max_attempts: Generated<number>;
+  lease_owner: string | null;
+  lease_expires_at: Date | null;
+  processed_at: Date | null;
+  abandoned_at: Date | null;
+  last_error: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface PaymentIntents {
   id: Generated<string>;
   booking_id: string;
@@ -246,6 +292,27 @@ export interface Reviews {
   rating: number;
   comment: string | null;
   status: Generated<string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface ScheduledActions {
+  id: Generated<string>;
+  kind: string;
+  logical_key: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  payload: Generated<unknown>;
+  due_at: Date;
+  status: Generated<string>;
+  attempts: Generated<number>;
+  max_attempts: Generated<number>;
+  lease_owner: string | null;
+  lease_expires_at: Date | null;
+  completed_at: Date | null;
+  failed_at: Date | null;
+  cancelled_at: Date | null;
+  last_error: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -334,6 +401,8 @@ export interface DB {
   consents: Consents;
   dispute_events: DisputeEvents;
   disputes: Disputes;
+  idempotency_keys: IdempotencyKeys;
+  inbox_messages: InboxMessages;
   job_status_history: JobStatusHistory;
   jobs: Jobs;
   matching_runs: MatchingRuns;
@@ -344,11 +413,13 @@ export interface DB {
   notifications: Notifications;
   opportunities: Opportunities;
   opportunity_events: OpportunityEvents;
+  outbox_events: OutboxEvents;
   payment_intents: PaymentIntents;
   quote_line_items: QuoteLineItems;
   quotes: Quotes;
   requirement_schemas: RequirementSchemas;
   reviews: Reviews;
+  scheduled_actions: ScheduledActions;
   service_categories: ServiceCategories;
   services: Services;
   user_roles: UserRoles;

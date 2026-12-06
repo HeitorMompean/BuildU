@@ -18,6 +18,8 @@ import * as m0013 from './migrations/0013_reviews.js';
 import * as m0014 from './migrations/0014_disputes.js';
 import * as m0015 from './migrations/0015_audit.js';
 import * as m0016 from './migrations/0016_core_indexes_and_policies.js';
+import * as m0017 from './migrations/0017_outbox_and_scheduled_actions.js';
+import * as m0018 from './migrations/0018_inbox_and_idempotency.js';
 
 /**
  * Explicit map, not a directory scan: a migration only runs because it is
@@ -40,6 +42,8 @@ export const migrations = {
   '0014_disputes': m0014,
   '0015_audit': m0015,
   '0016_core_indexes_and_policies': m0016,
+  '0017_outbox_and_scheduled_actions': m0017,
+  '0018_inbox_and_idempotency': m0018,
 };
 
 export interface MigrateReport {
