@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "paths": {
+      "@hs/backend": [
+        "../../packages/backend/dist/index.d.ts"
+      ],
+      "@hs/domain": [
+        "../../packages/domain/dist/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "test/**"
+  ]
+}

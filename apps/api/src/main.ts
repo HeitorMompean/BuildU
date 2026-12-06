@@ -7,6 +7,8 @@ import { loadApiConfig } from './config.js';
 async function bootstrap(): Promise<void> {
   const config = loadApiConfig();
   const app = await NestFactory.create(AppModule);
+  // SIGTERM/SIGINT stop accepting requests, then close the pool.
+  app.enableShutdownHooks();
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   await app.listen(config.PORT);
