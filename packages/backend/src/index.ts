@@ -21,10 +21,9 @@ export * from './modules/disputes/disputes.module.js';
 export * from './modules/audit/audit.module.js';
 export * from './modules/operations/operations.module.js';
 
-// Reliability seams consumed by the worker and API composition roots. They are
-// named exports rather than star exports so the package entry stays a
-// deliberate public surface: consumers resolve `@hs/backend` through
-// `dist/index.js`, never through `src/`.
+// Reliability seams consumed by the SQS worker. They are named exports rather
+// than star exports so the package entry stays a deliberate public surface: the
+// worker resolves `@hs/backend` through `dist/index.js`, never through `src/`.
 export { DATABASE_CONNECTION } from './modules/identity/identity.repository.js';
 export {
   createDatabase,
@@ -34,7 +33,44 @@ export {
   type DatabaseHandle,
 } from './database/connection.js';
 export { InboxService, type DeliveryOutcome } from './reliability/inbox/inbox.service.js';
-export { SqsService } from './reliability/sqs/sqs.service.js';
+export {
+  DEFAULT_CONSUMER_OPTIONS,
+  IDLE_POLL_PAUSE_MS,
+  SqsService,
+  type ConsumerHealth,
+  type ConsumerLogEntry,
+  type ConsumerLogLevel,
+  type ConsumerStats,
+  type ConsumerStatus,
+  type ConsumerLogger,
+  type EventHandler,
+  type HandlerRegistry,
+  type InboxDeliverer,
+  type MessageDisposition,
+  type SqsConsumerOptions,
+} from './reliability/sqs/sqs.service.js';
+export {
+  INBOX_DELIVERER,
+  SQS_CONSUMER_OPTIONS,
+  SQS_HANDLERS,
+  SQS_TRANSPORT,
+} from './reliability/sqs/tokens.js';
+export {
+  type ChangeVisibilityRequest,
+  type ReceiveRequest,
+  type ReceivedMessage,
+  type SqsQueueTransport,
+} from './reliability/sqs/transport.js';
+export { AwsSqsQueueTransport } from './reliability/sqs/aws-sqs.transport.js';
+export {
+  JOB_EVENT_SCHEMA_VERSION,
+  MAX_MESSAGE_BYTES,
+  MalformedMessageError,
+  UnknownEventTypeError,
+  buildEnvelope,
+  parseEnvelope,
+  type JobEventEnvelope,
+} from './reliability/sqs/envelope.js';
 export {
   DEFAULT_SCHEDULED_MAX_ATTEMPTS,
   DEFAULT_SCHEDULER_LEASE_MS,
