@@ -5,7 +5,7 @@ import {
   customerPrincipal,
   systemPrincipal,
   workerPrincipal,
-} from '@hs/domain/src/index.js';
+} from '@hs/domain';
 import {
   createTempDatabase,
   databaseAvailable,

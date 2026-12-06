@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 // Temporary deep import: `@hs/domain`'s package entry points at dist/index.js
 // while tsc emits dist/src/index.js, so the bare specifier cannot resolve at
 // runtime yet. Fixing that needs the ROOT lease; see the PR blockers.
-import { hasPermission, type Principal } from '@hs/domain/src/index.js';
+import { hasPermission, type Principal } from '@hs/domain';
 
 import { AppError } from '../../common/errors/app-error.js';
 import { withTransaction } from '../../database/transaction.js';

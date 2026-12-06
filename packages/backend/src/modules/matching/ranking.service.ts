@@ -9,7 +9,7 @@ import {
   type IneligibilityReason,
   type Instant,
   type WorkerVerificationState,
-} from '@hs/domain/src/index.js';
+} from '@hs/domain';
 
 import { AppError } from '../../common/errors/app-error.js';
 import type {

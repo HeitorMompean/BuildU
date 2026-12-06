@@ -7,11 +7,13 @@ import {
   NotificationsModule, OperationsModule, PaymentsModule, PayoutsModule,
   QuotesModule, ReviewsModule, WorkersModule,
 } from '@hs/backend';
+import { ApiDatabaseModule } from './database.js';
 
 // Thin composition root: wires shared modules. No business logic here.
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ApiDatabaseModule,
     AuthModule, IdentityModule, CatalogModule, WorkersModule, JobsModule,
     MatchingModule, QuotesModule, BookingsModule, PaymentsModule, LedgerModule,
     PayoutsModule, MediaModule, NotificationsModule, ReviewsModule, DisputesModule,

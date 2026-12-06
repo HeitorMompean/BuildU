@@ -12,7 +12,7 @@ import {
   type BookingState,
   type DomainError,
   type Principal,
-} from '@hs/domain/src/index.js';
+} from '@hs/domain';
 import type { Kysely } from 'kysely';
 
 import { AppError } from '../../common/errors/app-error.js';
