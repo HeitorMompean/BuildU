@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { WorkerModule } from './worker.module.js';
 import { loadWorkerConfig, requireQueueUrl } from './config.js';
-import { SqsService } from '@hs/backend/src/reliability/sqs/sqs.service.js';
+import { SqsService } from '@hs/backend';
 
 async function bootstrap(): Promise<void> {
   const config = loadWorkerConfig();

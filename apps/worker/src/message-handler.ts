@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { QuotesService } from '@hs/backend/src/modules/quotes/quotes.service.js';
-import { SchedulerService } from '@hs/backend/src/reliability/scheduling/scheduler.service.js';
-import type { JobEventEnvelope } from '@hs/backend/src/reliability/sqs/envelope.js';
-import type { EventHandler, HandlerRegistry } from '@hs/backend/src/reliability/sqs/sqs.service.js';
+import {
+  QuotesService,
+  SchedulerService,
+  type EventHandler,
+  type HandlerRegistry,
+  type JobEventEnvelope,
+} from '@hs/backend';
 
 /** Existing domain seams this worker knows how to run. */
 export const QUOTES_EXPIRE_DUE = 'quotes.expire_due';
@@ -34,7 +37,11 @@ export class MessageHandler {
     handlers.set(QUOTES_EXPIRE_DUE, async (envelope: JobEventEnvelope) => {
       // The event's occurrence time is the sweep cutoff, so a replayed message
       // expires exactly the quotes that were due then, not everything due now.
-      await this.quotes.expireDueQuotes(SYSTEM_QUOTES, envelope.occurredAt.toISOString());
+      // Clamp it to this process's clock: a message dated in the future (clock
+      // skew or a bad producer) would otherwise expire quotes that are not yet
+      // due, so the cutoff is never later than now.
+      const cutoffMs = Math.min(envelope.occurredAt.getTime(), Date.now());
+      await this.quotes.expireDueQuotes(SYSTEM_QUOTES, new Date(cutoffMs).toISOString());
     });
 
     handlers.set(SCHEDULER_TICK, async () => {

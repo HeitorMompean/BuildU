@@ -92,6 +92,21 @@ describe('worker message handler', () => {
     expect(quotesCalls[0]?.cutoff).toBe('2026-03-01T00:00:00.000Z');
   });
 
+  it('never expires quotes past the current clock for a future-dated event', async () => {
+    const { handler, quotesCalls } = build();
+    const startedAt = Date.now();
+
+    await handler.handlers.get(QUOTES_EXPIRE_DUE)!(
+      envelope({ occurredAt: new Date(startedAt + 24 * 60 * 60 * 1000) }),
+    );
+
+    const cutoff = quotesCalls[0]?.cutoff;
+    expect(cutoff).toBeTypeOf('string');
+    const cutoffMs = new Date(cutoff!).getTime();
+    expect(cutoffMs).toBeGreaterThanOrEqual(startedAt);
+    expect(cutoffMs).toBeLessThanOrEqual(Date.now());
+  });
+
   it('runs due scheduled actions through the scheduler', async () => {
     const { handler, schedulerCalls, quotesCalls } = build();
     await handler.handlers.get(SCHEDULER_TICK)!(envelope({ eventType: SCHEDULER_TICK }));

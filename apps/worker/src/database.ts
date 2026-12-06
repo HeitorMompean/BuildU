@@ -1,10 +1,16 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import {
+  Global,
+  Inject,
+  Injectable,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
+import {
+  DATABASE_CONNECTION,
   createDatabase,
   databaseConfigFromEnv,
   type DatabaseHandle,
-} from '@hs/backend/src/database/connection.js';
-import { DATABASE_CONNECTION } from '@hs/backend/src/modules/identity/identity.repository.js';
+} from '@hs/backend';
 
 /** Worker-local token for the pool handle the repositories do not see. */
 export const DATABASE_HANDLE = Symbol.for('hs.worker.database.handle');
@@ -23,7 +29,7 @@ export class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-export const databaseProviders = [
+const databaseProviders = [
   {
     provide: DATABASE_HANDLE,
     useFactory: (): DatabaseHandle => {
@@ -41,3 +47,17 @@ export const databaseProviders = [
   },
   DatabaseLifecycle,
 ];
+
+/**
+ * The pool is bound once, here, and is global because the feature modules the
+ * worker imports (`OperationsModule`, `QuotesModule`) inject `DATABASE_CONNECTION`
+ * without knowing about the composition root. A provider declared directly on
+ * `WorkerModule` would only be visible to that module, which is why the worker
+ * previously failed to boot with `UnknownDependenciesException`.
+ */
+@Global()
+@Module({
+  providers: [...databaseProviders],
+  exports: [DATABASE_HANDLE, DATABASE_CONNECTION],
+})
+export class WorkerDatabaseModule {}

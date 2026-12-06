@@ -2,9 +2,12 @@ import { hostname } from 'node:os';
 
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { SQSClient } from '@aws-sdk/client-sqs';
-import { AwsSqsQueueTransport } from '@hs/backend/src/reliability/sqs/aws-sqs.transport.js';
-import type { SqsConsumerOptions, ConsumerHealth } from '@hs/backend/src/reliability/sqs/sqs.service.js';
-import type { SqsQueueTransport } from '@hs/backend/src/reliability/sqs/transport.js';
+import {
+  AwsSqsQueueTransport,
+  type ConsumerHealth,
+  type SqsConsumerOptions,
+  type SqsQueueTransport,
+} from '@hs/backend';
 
 import { requireQueueUrl, type WorkerConfig } from './config.js';
 

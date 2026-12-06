@@ -1,4 +1,4 @@
-import { customerPrincipal, adminPrincipal, systemPrincipal } from '@hs/domain/src/index.js';
+import { customerPrincipal, adminPrincipal, systemPrincipal } from '@hs/domain';
 import { describe, expect, it } from 'vitest';
 import type { Kysely, Transaction } from 'kysely';
 

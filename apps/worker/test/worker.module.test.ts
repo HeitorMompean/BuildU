@@ -10,7 +10,19 @@ import {
   leaseOwner,
   SqsListener,
 } from '../src/sqs-listener.js';
+import { WorkerDatabaseModule } from '../src/database.js';
 import { WorkerModule } from '../src/worker.module.js';
+
+function providerTokens(module: unknown): unknown[] {
+  const providers = (Reflect.getMetadata('providers', module) ?? []) as Array<
+    { provide?: unknown } | unknown
+  >;
+  return providers.map((provider) =>
+    typeof provider === 'object' && provider !== null && 'provide' in provider
+      ? (provider as { provide: unknown }).provide
+      : provider,
+  );
+}
 
 function config(overrides: Record<string, string> = {}) {
   return loadWorkerConfig({
@@ -70,18 +82,19 @@ describe('worker composition root wiring', () => {
     expect(owner).not.toBe(leaseOwner(config({ WORKER_CONSUMER_NAME: 'domain_jobs_secondary' })));
   });
 
-  it('registers the database, inbox and transport providers', () => {
-    const providers = Reflect.getMetadata('providers', WorkerModule) as Array<
-      { provide?: unknown } | unknown
-    >;
-    const tokens = providers.map((provider) =>
-      typeof provider === 'object' && provider !== null && 'provide' in provider
-        ? (provider as { provide: unknown }).provide
-        : provider,
-    );
-    expect(tokens).toContain(DATABASE_CONNECTION);
+  it('registers the inbox and transport providers', () => {
+    const tokens = providerTokens(WorkerModule);
     expect(tokens).toContain(INBOX_DELIVERER);
     expect(tokens).toContain(SQS_TRANSPORT);
+  });
+
+  it('binds the pool in a global module the feature modules can see', () => {
+    const imports = (Reflect.getMetadata('imports', WorkerModule) ?? []) as unknown[];
+
+    expect(imports).toContain(WorkerDatabaseModule);
+    expect(Reflect.getMetadata('__module:global__', WorkerDatabaseModule)).toBe(true);
+    expect(providerTokens(WorkerDatabaseModule)).toContain(DATABASE_CONNECTION);
+    expect(Reflect.getMetadata('exports', WorkerDatabaseModule)).toContain(DATABASE_CONNECTION);
   });
 
   it('describes readiness without exposing the queue URL', () => {
