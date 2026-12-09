@@ -1,7 +1,14 @@
 import { Module } from '@nestjs/common';
-import { ReviewsController } from './reviews.controller.js';
-import { ReviewsService } from './reviews.service.js';
-import { ReviewsRepository } from './reviews.repository.js';
 
-@Module({ controllers: [ReviewsController], providers: [ReviewsService, ReviewsRepository], exports: [ReviewsService] })
+import { AuditModule } from '../audit/audit.module.js';
+import { ReviewsController } from './reviews.controller.js';
+import { ReviewsRepository } from './reviews.repository.js';
+import { ReviewsService } from './reviews.service.js';
+
+@Module({
+  imports: [AuditModule],
+  controllers: [ReviewsController],
+  providers: [ReviewsService, ReviewsRepository],
+  exports: [ReviewsService],
+})
 export class ReviewsModule {}
