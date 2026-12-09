@@ -69,18 +69,26 @@ export function validateDispute(form: DisputeFormValues): DisputeValidation {
   };
 }
 
+/** Booking states in which a dispute can never succeed. */
+export const PRE_COMPLETION_STATUSES: ReadonlySet<string> = new Set([
+  'pending_payment',
+  'scheduled',
+  'in_progress',
+  'cancelled',
+]);
+
 /**
  * Local gating only; the server re-checks eligibility and the window.
  *
- * An unknown status must not hide the entry point: the caller has no booking
- * to read, so the server stays the authority. Only a known pre-completion
- * status hides the form.
+ * Only a status known to be pre-completion hides the form. A missing booking
+ * or a state this build does not know keeps the entry point open, because the
+ * server is the authority.
  */
 export function canOpenDispute(
   booking: { readonly status: string } | null | undefined,
 ): boolean {
   if (!booking) return true;
-  return booking.status === 'completed';
+  return !PRE_COMPLETION_STATUSES.has(booking.status);
 }
 
 export interface DisputeDto {

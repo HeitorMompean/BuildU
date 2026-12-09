@@ -19,6 +19,12 @@ import {
   openDispute,
   validateDispute,
 } from '../src/features/disputes/index.js';
+import {
+  BookingApiError,
+  bookingLoadMessage,
+  createBookingsClient,
+  loadBooking,
+} from '../src/features/disputes/booking.js';
 
 const BOOKING_ID = '11111111-1111-4111-8111-111111111111';
 const KEY = '22222222-2222-4222-8222-222222222222';
@@ -149,7 +155,7 @@ describe('dispute validation', () => {
 
   it('hides the form only for a known pre-completion status', () => {
     expect(canOpenDispute({ status: 'completed' })).toBe(true);
-    for (const status of ['scheduled', 'in_progress', 'cancelled', 'disputed']) {
+    for (const status of ['pending_payment', 'scheduled', 'in_progress', 'cancelled']) {
       expect(canOpenDispute({ status })).toBe(false);
     }
   });
@@ -157,6 +163,7 @@ describe('dispute validation', () => {
   it('leaves the entry point open when no status is known', () => {
     expect(canOpenDispute(null)).toBe(true);
     expect(canOpenDispute(undefined)).toBe(true);
+    expect(canOpenDispute({ status: 'a_state_this_build_does_not_know' })).toBe(true);
   });
 
   it('exposes the contract reason list', () => {
@@ -234,5 +241,69 @@ describe('disputes client', () => {
       openDispute(client, BOOKING_ID, { reason: 'quality', description: 'short' }, KEY),
     ).rejects.toMatchObject({ code: 'INVALID_DISPUTE' });
     expect(openDisputeCall).not.toHaveBeenCalled();
+  });
+});
+
+describe('booking lookup for the entry points', () => {
+  it('reads the participant booking with the bearer token', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, { id: BOOKING_ID, status: 'completed' }),
+    ) as unknown as typeof fetch;
+    const client = createBookingsClient({
+      baseUrl: 'https://api.test',
+      getToken: () => 'token-1',
+      fetchImpl,
+    });
+
+    await expect(client.getBooking(BOOKING_ID)).resolves.toEqual({
+      id: BOOKING_ID,
+      status: 'completed',
+    });
+    const [url, init] = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock
+      .calls[0]!;
+    expect(url).toBe(`https://api.test/v1/bookings/${BOOKING_ID}`);
+    expect(init.method).toBe('GET');
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer token-1');
+  });
+
+  it('reports the documented seam as a safe error instead of a status', async () => {
+    const client = createBookingsClient({
+      baseUrl: 'https://api.test',
+      getToken: () => 'token-1',
+      fetchImpl: (async () => jsonResponse(501, { code: 'NOT_IMPLEMENTED' })) as unknown as typeof fetch,
+    });
+
+    const result = await loadBooking(client, BOOKING_ID);
+
+    expect(result).toEqual({ ok: false, code: 'NOT_IMPLEMENTED' });
+    expect(bookingLoadMessage('NOT_IMPLEMENTED')).toBe('Booking details are not available yet.');
+  });
+
+  it('returns the loaded status for gating', async () => {
+    const client = createBookingsClient({
+      baseUrl: 'https://api.test',
+      getToken: () => null,
+      fetchImpl: (async () => jsonResponse(200, { id: BOOKING_ID, status: 'scheduled' })) as unknown as typeof fetch,
+    });
+
+    await expect(loadBooking(client, BOOKING_ID)).resolves.toEqual({
+      ok: true,
+      booking: { id: BOOKING_ID, status: 'scheduled' },
+    });
+  });
+
+  it('turns a failed read into safe copy and never echoes unknown codes', async () => {
+    const client = createBookingsClient({
+      baseUrl: 'https://api.test',
+      getToken: () => 'token-1',
+      fetchImpl: (async () => jsonResponse(404, { code: 'BOOKING_NOT_FOUND' })) as unknown as typeof fetch,
+    });
+
+    const error = await client.getBooking(BOOKING_ID).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(BookingApiError);
+    expect(bookingLoadMessage('BOOKING_NOT_FOUND')).toBe('This booking could not be found.');
+    expect(bookingLoadMessage(null)).toMatch(/connection/);
+    expect(bookingLoadMessage('SOMETHING_INTERNAL')).toBe('The booking could not be loaded. Try again.');
   });
 });
