@@ -69,8 +69,17 @@ export function validateDispute(form: DisputeFormValues): DisputeValidation {
   };
 }
 
-/** Local gating only; the server re-checks eligibility and the window. */
-export function canOpenDispute(booking: { readonly status: string }): boolean {
+/**
+ * Local gating only; the server re-checks eligibility and the window.
+ *
+ * An unknown status must not hide the entry point: the caller has no booking
+ * to read, so the server stays the authority. Only a known pre-completion
+ * status hides the form.
+ */
+export function canOpenDispute(
+  booking: { readonly status: string } | null | undefined,
+): boolean {
+  if (!booking) return true;
   return booking.status === 'completed';
 }
 

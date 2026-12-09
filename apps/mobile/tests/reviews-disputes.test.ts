@@ -147,11 +147,16 @@ describe('dispute validation', () => {
     expect(one).toMatchObject({ ok: true, value: { evidenceMediaIds: [ids[0]] } });
   });
 
-  it('only offers a dispute after completion', () => {
+  it('hides the form only for a known pre-completion status', () => {
     expect(canOpenDispute({ status: 'completed' })).toBe(true);
     for (const status of ['scheduled', 'in_progress', 'cancelled', 'disputed']) {
       expect(canOpenDispute({ status })).toBe(false);
     }
+  });
+
+  it('leaves the entry point open when no status is known', () => {
+    expect(canOpenDispute(null)).toBe(true);
+    expect(canOpenDispute(undefined)).toBe(true);
   });
 
   it('exposes the contract reason list', () => {

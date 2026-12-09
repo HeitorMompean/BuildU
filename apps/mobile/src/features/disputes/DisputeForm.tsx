@@ -25,7 +25,8 @@ import {
 
 interface DisputeFormProps {
   readonly bookingId: string;
-  readonly bookingStatus: string;
+  /** Omit when the caller has not loaded the booking; the server decides. */
+  readonly bookingStatus?: string | null;
   readonly client: DisputesClient;
   readonly idempotencyKey: string;
 }
@@ -49,7 +50,7 @@ export function DisputeForm({
   const [message, setMessage] = useState<string | null>(null);
   const [opened, setOpened] = useState<DisputeDto | null>(null);
 
-  if (!canOpenDispute({ status: bookingStatus })) {
+  if (!canOpenDispute(bookingStatus ? { status: bookingStatus } : null)) {
     return (
       <Text style={styles.hint}>
         A dispute can be opened once this booking is completed.

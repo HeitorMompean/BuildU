@@ -17,9 +17,9 @@ export default function CustomerBookingDetailScreen(): React.JSX.Element {
   const bookingId = typeof params.id === 'string' ? params.id : null;
   const { token } = useAuth();
   const [showDispute, setShowDispute] = useState(false);
-  // The booking itself is not loaded here; the server decides eligibility and
-  // a not-completed booking receives a 409 the form can explain.
-  const bookingStatus = 'completed';
+  // The booking itself is not loaded here, so no status is assumed: both
+  // entry points stay open and the server decides eligibility. A booking that
+  // is not complete receives a 409 the form explains.
 
   const disputesClient = useMemo(
     () => createDisputesClient({ baseUrl: env.apiUrl, getToken: () => token }),
@@ -70,7 +70,6 @@ export default function CustomerBookingDetailScreen(): React.JSX.Element {
       {showDispute ? (
         <DisputeForm
           bookingId={bookingId}
-          bookingStatus={bookingStatus}
           client={disputesClient}
           idempotencyKey={disputeKey}
         />
